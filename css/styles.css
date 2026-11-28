@@ -4273,3 +4273,20 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .wl-call .wl-flowd, .wl-call .wl-ready, .wl-call .wl-signals { display: none; }
 .wl-call .wq-input, .wl-call textarea { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .wl-skel i, .wl-tb, .wl-rdm button, .wl-callbtn { animation: none !important; transition: none !important; } }
+
+/* ---------- Заметки → поля: «Заполнил» и «Jarvis предлагает» ---------- */
+.wl-af:empty { display: none; }
+.wl-af { margin-top: 10px; display: grid; gap: 6px; }
+.wl-afh { font: 600 10.5px/1 var(--f-body); letter-spacing: .1em; text-transform: uppercase; color: #6B726E; }
+.wl-afr { display: flex; flex-wrap: wrap; gap: 6px; }
+.wl-afa, .wl-afp { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 999px; font: 600 12.5px/1.2 var(--f-body); }
+.wl-afa { background: rgba(31, 94, 84, .09); color: #1F5E54; box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .28); }
+.wl-afp { background: #fff; color: #1F2926; box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .35), 0 0 0 3px rgba(31, 94, 84, .06); }
+.wl-afp.risk { background: #FFF5F2; color: #8E3320; box-shadow: inset 0 0 0 1px rgba(181, 70, 47, .5); }
+.wl-afa button, .wl-afp button { min-width: 28px; min-height: 28px; border: 0; border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; transition: transform .18s cubic-bezier(0.22, 1, 0.36, 1), background .2s; }
+.wl-afa button:hover, .wl-afp button:hover { background: rgba(31, 94, 84, .14); }
+.wl-afp.risk button:hover { background: rgba(181, 70, 47, .14); }
+.wl-afa button:active, .wl-afp button:active { transform: scale(.9); }
+.wl-afall { justify-self: start; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: #1F5E54; color: #fff; font: 600 12.5px/1 var(--f-body); cursor: pointer; }
+.wl-afs { font-size: 12px; color: #8A6A32; }
+@media (max-width: 767px) { .wl-afa button, .wl-afp button { min-width: 36px; min-height: 36px; } .wl-afa, .wl-afp { min-height: 40px; } }

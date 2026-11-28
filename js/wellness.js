@@ -9,6 +9,7 @@ import { getSupabase } from './supabase.js';
 import { chipField, bindChips } from './chips.js';
 import { timeField, bindTimeFields, normTime } from './timefield.js';
 import { statusOf, firstKey } from './statuses.js';
+import { localExtract, cleanExtract, mergeExtract } from './notes-extract.js';
 
 const DURATIONS = [2, 3, 4, 5, 7];
 const TAGS = ['Deep Rest', 'Slow Living', 'Detox', 'Active Recovery', 'Culinary'];
@@ -64,7 +65,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -95,7 +96,7 @@ export function openWellness(presetClient) {
         <div class="wl-arow1"><select id="wl_a_day" name="wl_a_day" aria-label="Date"></select>${timeField('wl_a_time', '', { chips: false })}</div>
         <div class="wl-arow2"><input type="text" id="wl_a_act" name="wl_a_act" placeholder="${esc(T.anchPh)}" autocomplete="off" maxlength="120" enterkeyhint="done"><button type="button" class="wl-addp" id="wl-a-add">${T.add}</button></div>
         <small class="wl-ahint">${T.anchHint}</small></div>
-      <div class="f"><label for="wl_notes">${T.notes}</label><textarea id="wl_notes" name="wl_notes" rows="4" placeholder="${esc(T.notesPh)}"></textarea><div class="wl-signals" id="wl-signals" aria-live="polite"></div></div>
+      <div class="f"><label for="wl_notes">${T.notes}</label><textarea id="wl_notes" name="wl_notes" rows="4" placeholder="${esc(T.notesPh)}"></textarea><div class="wl-signals" id="wl-signals" aria-live="polite"></div><div class="wl-af" id="wl-af" aria-live="polite"></div></div>
     </div>
     <div class="wl-right">
       <div class="wl-ready" id="wl-ready" aria-live="polite"></div>
@@ -608,7 +609,45 @@ export function openWellness(presetClient) {
     try {
       const r = await api('discovery-questions', { kind: 'discovery', signalsOnly: true, currentNotes: val('wl_notes') }, { signal: ctrl.signal });
       if (ctrl === S.ctrl && r.signals) { S.signals = r.signals; paintSignals(); }
-    } catch { /* signals are optional */ }
+      if (ctrl === S.ctrl && r.extract) { S.af.state = 'ok'; runExtract(cleanExtract(r.extract)); }
+    } catch (e) { if (e?.name !== 'AbortError') { S.af.state = 'rest'; paintAF(); } /* signals are optional: the local reader keeps working */ }
+  };
+  // ---------- notes → fields: a free-form note is sorted into the cockpit (local rules always, Gemini on top) ----------
+  const afKey = (t, v) => `${t}:${String(v).toLowerCase()}`;
+  const stopHas = (n) => allergies().some((a) => a.toLowerCase().includes(String(n).toLowerCase().split(/[ /]/)[0]));
+  const setVisTime = (name, v) => { if (f.elements[name]) f.elements[name].value = v; const vis = document.getElementById(`f-${name}`); if (vis) vis.value = v; };
+  const syncOcc = () => f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));
+  const addAllergy = (a) => { const inp = f.querySelector('#f-wl_allergies-in'); if (!inp) return; inp.value = a; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+  const applyAuto = (ex) => { // safe facts go in at once, only into empty fields, each one with an undo
+    let changed = false; const put = (key, label, undo) => { if (S.af.dismissed.has(key) || S.af.applied.some((a) => a.key === key)) return false; S.af.applied.push({ key, label, undo }); changed = true; return true; };
+    if (ex.luggage && !S.luggage && !S.af.dismissed.has(afKey('lug', ex.luggage))) { S.luggage = ex.luggage; put(afKey('lug', ex.luggage), `Luggage · ${ex.luggage}`, () => { S.luggage = ''; }); }
+    if (ex.hotelName && !S.hotel && !S.hotelName && !S.af.dismissed.has(afKey('hotel', ex.hotelName))) { S.hotel = 'booked'; S.hotelName = ex.hotelName; put(afKey('hotel', ex.hotelName), `Hotel · ${ex.hotelName}`, () => { S.hotel = ''; S.hotelName = ''; }); }
+    if (ex.occasion && !S.occasion && !S.af.dismissed.has(afKey('occ', ex.occasion))) { S.occasion = ex.occasion; syncOcc(); put(afKey('occ', ex.occasion), `Occasion · ${ex.occasion}`, () => { S.occasion = ''; syncOcc(); }); }
+    if (ex.arrivalTime && !arrT() && !S.af.dismissed.has(afKey('arr', ex.arrivalTime))) { setVisTime('wl_arr_time', ex.arrivalTime); put(afKey('arr', ex.arrivalTime), `Lands · ${ex.arrivalTime}`, () => setVisTime('wl_arr_time', '')); }
+    if (ex.departureTime && !depT() && !S.af.dismissed.has(afKey('dep', ex.departureTime))) { setVisTime('wl_dep_time', ex.departureTime); put(afKey('dep', ex.departureTime), `Departs · ${ex.departureTime}`, () => setVisTime('wl_dep_time', '')); }
+    if (ex.benchmarkRestaurants && !S.favRest && !S.af.dismissed.has(afKey('fav', ex.benchmarkRestaurants))) { S.favRest = ex.benchmarkRestaurants; put(afKey('fav', ex.benchmarkRestaurants), `Benchmark · ${ex.benchmarkRestaurants}`, () => { S.favRest = ''; }); }
+    return changed;
+  };
+  const buildProps = (ex) => { // anything that needs a judgement call waits for one tap
+    const props = [];
+    for (const a of ex.allergies) if (!stopHas(a)) props.push({ key: afKey('allergy', a), risk: true, label: `${a} — add to the stop-list?`, ok: () => addAllergy(a) });
+    if (ex.vehiclePreference) { ensureCore('bridge'); const en = find('bridge-c1')?.[1], vp = ex.vehiclePreference; if (en && !noteOf(en).toLowerCase().includes(vp.toLowerCase())) props.push({ key: afKey('car', vp), label: `Chauffeur: prefers ${vp}`, ok: () => saveNote('bridge-c1', [noteOf(find('bridge-c1')[1]), `Prefers ${vp} (confirm availability)`].filter(Boolean).join(' · ')) }); }
+    let n = 0;
+    for (const x of STAGES) for (const en of std(x.key)) { if (en.done || en.tier > 2) continue; for (const c of (en.chips || [])) { if (n >= 4) break; if (!selOf(en).includes(c) && hintFor(c)) { props.push({ key: afKey('chip', en.id + c), label: `${x.short} · ${c}`, ok: () => toggleChip(en.id, c) }); n++; } } }
+    return props.filter((p) => !S.af.dismissed.has(p.key));
+  };
+  const paintAF = () => {
+    const el = $('#wl-af'); if (!el) return;
+    const ap = S.af.applied.map((a, i) => `<span class="wl-afa">✦ ${esc(a.label)}${a.undo ? `<button type="button" data-af-undo="${i}" aria-label="Undo: ${esc(a.label)}">×</button>` : ''}</span>`).join('');
+    const pr = S.af.props.map((p, i) => `<span class="wl-afp${p.risk ? ' risk' : ''}"><span>${p.risk ? '⚠ ' : ''}${esc(p.label)}</span><button type="button" data-af-ok="${i}" aria-label="Accept: ${esc(p.label)}">✓</button><button type="button" data-af-no="${i}" aria-label="Dismiss: ${esc(p.label)}">×</button></span>`).join('');
+    const calm = S.af.props.filter((p) => !p.risk).length;
+    el.innerHTML = `${ap ? `<div class="wl-afh">Filled from your notes — please check</div><div class="wl-afr">${ap}</div>` : ''}${pr ? `<div class="wl-afh">Jarvis suggests</div><div class="wl-afr">${pr}</div>${calm > 1 ? '<button type="button" class="wl-afall" data-af-all>Accept all suggestions</button>' : ''}` : ''}${S.af.state === 'rest' ? '<div class="wl-afs">Jarvis is resting — basic recognition is on</div>' : ''}`;
+  };
+  const runExtract = (ai) => {
+    if (ai) S.af.ai = ai; if (!val('wl_notes').trim() && !val('wl_goal').trim()) { S.af.ai = null; }
+    const ex = mergeExtract(localExtract(val('wl_notes')), S.af.ai);
+    if (applyAuto(ex)) { paintQs(); paintFlow(); saveDraft(); }
+    S.af.props = buildProps(ex); paintAF();
   };
   const schedule = (wait = DEBOUNCE) => { paintQs(); clearTimeout(S.timer); S.timer = setTimeout(loadSignals, wait); }; // core questions re-interpolate locally; notes feed the signal pills
 
@@ -902,6 +941,10 @@ export function openWellness(presetClient) {
     if (t.closest('#wl-go-gen')) return generate();
     const sl = t.closest('[data-slot]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
     if (t.closest('[data-reset-draft]')) return resetDraft();
+    const au = t.closest('[data-af-undo]'); if (au) { const a = S.af.applied[+au.dataset.afUndo]; if (a) { a.undo?.(); S.af.dismissed.add(a.key); S.af.applied.splice(+au.dataset.afUndo, 1); paintQs(); paintFlow(); runExtract(); saveDraft(); } return; }
+    const aok = t.closest('[data-af-ok]'); if (aok) { S.af.props[+aok.dataset.afOk]?.ok(); runExtract(); saveDraft(); return; }
+    const ano = t.closest('[data-af-no]'); if (ano) { const p = S.af.props[+ano.dataset.afNo]; if (p) { S.af.dismissed.add(p.key); runExtract(); saveDraft(); } return; }
+    if (t.closest('[data-af-all]')) { S.af.props.filter((p) => !p.risk).forEach((p) => p.ok()); runExtract(); saveDraft(); return; }
     const cb = t.closest('#wl-callbtn'); if (cb) { S.callMode = !S.callMode; f.classList.toggle('wl-call', S.callMode); cb.setAttribute('aria-pressed', String(S.callMode)); try { localStorage.setItem('wl_call', S.callMode ? '1' : '0'); } catch { /* ignore */ } return; }
     const fv = t.closest('[data-fview]'); if (fv) { S.flowView = fv.dataset.fview; try { localStorage.setItem('wl_fview', S.flowView); } catch { /* ignore */ } return paintFlow(); }
     const rd = t.closest('[data-ready]'); if (rd) {
@@ -935,6 +978,7 @@ export function openWellness(presetClient) {
   });
   f.addEventListener('input', (e) => {
     const id = e.target.id;
+    if (id === 'wl_notes' || id === 'wl_goal') { clearTimeout(S.afT); S.afT = setTimeout(() => runExtract(), 500); }
     if (id === 'wl_favrest') { S.favRest = e.target.value; return; }
     if (id === 'wl_hotelname') { S.hotelName = e.target.value; paintFlow(); return; }
     if (id === 'wl_goal' || id === 'wl_dest' || id === 'wl_notes' || id === 'wl_ages') { paintFlow(); trig(id === 'wl_notes' ? 'New spontaneous call notes' : id === 'wl_ages' ? 'Kids ages changed' : id === 'wl_goal' ? 'Goal changed' : 'Destination changed'); schedule(); }
@@ -969,7 +1013,7 @@ export function openWellness(presetClient) {
   const FIELDS = ['wl_client', 'wl_guest', 'wl_dest', 'wl_from', 'wl_to', 'wl_goal', 'wl_notes', 'wl_ages', 'wl_arr_time', 'wl_dep_time'];
   const dKey = () => `wl_draft_${clientId() || val('wl_guest').toLowerCase() || 'active'}`;
   const snapshot = () => ({ v: 1, at: Date.now(), fields: Object.fromEntries(FIELDS.map((n) => [n, f.elements[n]?.value || ''])), early: early(),
-    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, active: S.active, rtab: S.rtab,
+    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, afDismissed: [...S.af.dismissed], active: S.active, rtab: S.rtab,
       steps: Object.fromEntries(Object.entries(S.steps).map(([k, v]) => [k, { state: v.state, qs: v.qs, q3Locked: v.q3Locked }])), xfer: [...S.xfer],
       cur: { items: S.cur.items, included: [...S.cur.included], day: S.cur.day, time: S.cur.time, tEdited: [...S.cur.tEdited], dismissed: S.cur.dismissed, filter: S.cur.filter } } });
   let dTimer = 0;
@@ -986,6 +1030,7 @@ export function openWellness(presetClient) {
       Object.assign(S.cur, { items: r.cur.items || [], included: new Set(r.cur.included), day: r.cur.day || {}, time: r.cur.time || {}, tEdited: new Set(r.cur.tEdited), dismissed: r.cur.dismissed || [], filter: r.cur.filter || 'all' });
       f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));
       f.querySelectorAll('[data-tag]').forEach((b) => b.setAttribute('aria-pressed', String(S.tags.has(b.dataset.tag))));
+      S.af.dismissed = new Set(r.afDismissed || []);
       S.restored = true;
     } catch { S.restored = false; }
   }
@@ -1030,6 +1075,6 @@ export function openWellness(presetClient) {
   f.addEventListener('keydown', (e) => { const b = e.target.closest?.('.wl-tb.drag'); if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return; e.preventDefault(); const to = fmtT(Math.max(T0, Math.min(T1 - 15, mins(b.dataset.tt) + (e.key === 'ArrowRight' ? 15 : -15)))); const key = b.dataset.tkey, date = b.dataset.tdate; if (commitMove(b, to)) f.querySelector(`.wl-tb[data-tkey="${CSS.escape(key)}"]`)?.focus(); });
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
-  paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); setStatus('idle', 'Waiting for the call brief'); paintQs();
+  paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); runExtract(); setStatus('idle', 'Waiting for the call brief'); paintQs();
   m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
 }

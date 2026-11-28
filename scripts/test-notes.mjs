@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { localExtract, cleanExtract, mergeExtract } from '../js/notes-extract.js';
+let e = localExtract('She prefers a BMW. Allergic to citrus and nuts. Staying at the Ritz-Carlton DIFC, lands at 14:30, 3 large suitcases, it is her birthday.');
+assert.equal(e.vehiclePreference, 'BMW'); assert.deepEqual(e.allergies.sort(), ['Citrus', 'Tree nuts']); assert.match(e.hotelName, /^Ritz-Carlton DIFC/); assert.equal(e.arrivalTime, '14:30'); assert.equal(e.luggage, '2–3 large suitcases'); assert.equal(e.occasion, 'Birthday');
+e = localExtract('аллергия на цитрусовые, прилет в 9:05, только ручная кладь'); assert.deepEqual(e.allergies, ['Citrus']); assert.equal(e.arrivalTime, '09:05'); assert.equal(e.luggage, 'Carry-on only');
+e = localExtract('loves citrus desserts, no allergies mentioned'); assert.deepEqual(e.allergies, []);
+e = localExtract('flight out at 6pm, stroller and 5 bags'); assert.equal(e.departureTime, '18:00'); assert.equal(e.luggage, '4+ bags / stroller or gear');
+e = localExtract('likes Zuma and Nobu'); assert.equal(e.benchmarkRestaurants, 'Zuma, Nobu');
+assert.deepEqual(cleanExtract({ luggage: 'x', occasion: 'Birthday', arrivalTime: '25:00', allergies: ['Цитрус', 'Nuts'], hotelName: 'Отель' }), { luggage: '', hotelName: '', occasion: 'Birthday', arrivalTime: '', departureTime: '', allergies: ['Nuts'], vehiclePreference: '', benchmarkRestaurants: '' });
+assert.deepEqual(mergeExtract(localExtract('allergic to nuts'), cleanExtract({ allergies: ['Nuts', 'Sesame'] })).allergies, ['Tree nuts', 'Nuts', 'Sesame']);
+console.log('notes extract ok');

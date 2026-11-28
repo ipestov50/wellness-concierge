@@ -4,6 +4,7 @@
 // It also reads the free-form call notes for signals (weather, repeat visit, music, dishes). Owner only; the guest's name never reaches the AI.
 import { gfetch, FLASH, LITE } from './_cache.js';
 import { owner, askJSON } from './_owner.js';
+import { LUGGAGE, OCCASIONS, cleanExtract } from '../js/notes-extract.js';
 import { parseTrip, parseAnchors, tripDates, bridgeNeeded, dossier, list, str, cleanSignals } from './_wellness.js';
 
 export const STAGES = [
@@ -25,7 +26,15 @@ const Q_SCHEMA = {
   },
   required: ['text', 'chips', 'contextTag'],
 };
-const SIG_SCHEMA = { type: 'OBJECT', properties: { signals: SIGNALS }, required: ['signals'] };
+const EXTRACT = { type: 'OBJECT', description: 'Facts the notes literally state, in English; empty string or empty list when not stated', properties: {
+  luggage: { type: 'STRING', enum: ['', ...LUGGAGE], description: 'Carry-on only / 2–3 large suitcases / 4+ bags or stroller or gear' },
+  hotelName: { type: 'STRING', description: 'Hotel the guest stays at, in English, empty if none' },
+  occasion: { type: 'STRING', enum: ['', ...OCCASIONS] },
+  arrivalTime: { type: 'STRING', description: 'HH:MM 24h or empty' }, departureTime: { type: 'STRING', description: 'HH:MM 24h or empty' },
+  allergies: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Allergies or intolerances, English names (Citrus, Tree nuts, Gluten, Dairy / lactose, Shellfish...)' },
+  vehiclePreference: { type: 'STRING', description: 'Preferred car brand or model, empty if none' },
+  benchmarkRestaurants: { type: 'STRING', description: 'Favourite restaurants the guest names, comma separated' } } };
+const SIG_SCHEMA = { type: 'OBJECT', properties: { signals: SIGNALS, extract: EXTRACT }, required: ['signals'] };
 const words = (s) => String(s).trim().split(/\s+/).length;
 const briefReady = (t) => !!(t.destination && t.from && t.to && (t.goalText || t.goals.length)); // destination + dates + goal; arrival/departure times may follow later
 
@@ -37,8 +46,8 @@ export default async function handler(req, res) {
     // only the notes: cheap signal extraction, no gate needed
     if (b.signalsOnly) {
       if (!t.notes) return res.status(200).json({ questions: [], signals: null });
-      const out = await askJSON(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. Return only what the notes literally say.', { notes: t.notes }, SIG_SCHEMA, { temperature: 0.1, budget: 0 });
-      return res.status(200).json({ questions: [], signals: cleanSignals(out.signals) });
+      const out = await askJSON(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.', { notes: t.notes }, SIG_SCHEMA, { temperature: 0.1, budget: 0 });
+      return res.status(200).json({ questions: [], signals: cleanSignals(out.signals), extract: cleanExtract(out.extract) });
     }
     if (!briefReady(t)) return res.status(400).json({ error: 'brief_incomplete' });
     const stage = STAGES.find((s) => s.key === (b.stageId || b.focusStage));
