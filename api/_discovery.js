@@ -4,6 +4,7 @@
 // It also reads the free-form call notes for signals (weather, repeat visit, music, dishes). Owner only; the guest's name never reaches the AI.
 import { gfetch, FLASH, LITE } from './_cache.js';
 import { owner, askJSON } from './_owner.js';
+import { askFast } from './_groq.js';
 import { LUGGAGE, OCCASIONS, cleanExtract } from '../js/notes-extract.js';
 import { parseTrip, parseAnchors, tripDates, bridgeNeeded, dossier, list, str, cleanSignals } from './_wellness.js';
 
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
     // only the notes: cheap signal extraction, no gate needed
     if (b.signalsOnly) {
       if (!t.notes) return res.status(200).json({ questions: [], signals: null });
-      const ask = (schema) => askJSON(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.', { notes: t.notes }, schema, { temperature: 0.1, budget: 0 });
+      const ask = (schema) => askFast(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.', { notes: t.notes }, schema, { temperature: 0.1, budget: 0, valid: (o) => o && typeof o.signals === 'object' });
       let out; try { out = await ask(SIG_SCHEMA); } catch (e) { if (e.message === 'rate_limited') throw e; out = await ask(SIG_ONLY); } // never lose the signals because of the extra extraction
       return res.status(200).json({ questions: [], signals: cleanSignals(out.signals), extract: cleanExtract(out.extract) });
     }
@@ -72,7 +73,7 @@ export default async function handler(req, res) {
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
       otherStageAnswers: answeredIn.filter((x) => x.stage !== stage.key).map(({ stage: s, question, answer }) => ({ stage: s, question, answer })),
     };
-    const out = await askJSON(gfetch, auth, [FLASH, LITE],
+    const out = await askFast(gfetch, auth, [FLASH, LITE],
       `You are a senior Les Clefs d'Or concierge on a LIVE English call with a guest planning a wellness trip. The first two questions of this stage were fixed and have been answered (stageQ1Answer, stageQ2Answer). Write ONE deeper, personalised follow-up question: the stage's third "Jarvis Deep-Dive", following ctx.stage.deepDivePlan and building directly on BOTH answers plus the cascade in priorStagesCaptured (what the guest chose in earlier stages: occasion, arrival bridge, city pace, spa choices).
 Rules:
 - Razor-sharp spoken English, 8 to 12 words, one idea, no jargon. Exactly 3 short, genuinely different quick answers (the concierge may tick several, so make them combinable, not mutually exclusive).
@@ -86,7 +87,7 @@ Rules:
 - contextTag: uppercase badge starting "RE: " naming what shaped the question.
 - Also fill signals from spontaneousCallNotes (weather rain/cold/heat/snow, repeatVisit, music, dishes, drinks) when the notes say so.
 - Never use the guest's name; never invent facts about the guest.`,
-      ctx, Q_SCHEMA, { temperature: 0.6, budget: 0 });
+      ctx, Q_SCHEMA, { temperature: 0.6, budget: 0, valid: (o) => o && typeof o.text === 'string' && words(o.text) <= 14 && Array.isArray(o.chips) && o.chips.length >= 2 });
     const ok = out?.text && words(out.text) <= 14;
     const questions = ok ? [{ stage: stage.key, tier: 3, text: String(out.text).slice(0, 160), chips: list(out.chips, 3, 24), contextTag: str(out.contextTag, 40).toUpperCase() }] : [];
     return res.status(200).json({ questions, signals: cleanSignals(out?.signals) });
