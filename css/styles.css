@@ -4026,3 +4026,71 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .brow .card { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 64px 6px 8px; border: 0; box-shadow: none; background: transparent; }
 .brow-t { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .brow-t.late { color: var(--late, #C85A48); }
+
+/* ================= Warm Glass: доска «Моя доска» ================= */
+:root {
+  --gl-canvas: #F6F3EE; --gl-col: #EFEAE1; --gl-col-line: rgba(44, 36, 30, .06);
+  --gl-card: rgba(252, 251, 249, .92); --gl-line: rgba(44, 36, 30, .08); --gl-line-h: rgba(44, 36, 30, .16);
+  --gl-hi: rgba(255, 255, 255, .9); --gl-sheen: rgba(255, 255, 255, .75); --gl-sh: rgba(44, 36, 30, .04); --gl-sh-h: rgba(44, 36, 30, .12);
+  --gl-spot: rgba(140, 88, 67, .07); --gl-grid: rgba(44, 36, 30, .045); --gl-frost: rgba(252, 251, 249, .82);
+  --gl-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gl-col: #1b1713; --gl-col-line: rgba(255,255,255,.06); --gl-card: rgba(38, 33, 28, .92); --gl-line: rgba(255,255,255,.08); --gl-line-h: rgba(255,255,255,.18); --gl-hi: rgba(255,255,255,.07); --gl-sheen: rgba(255,255,255,.06); --gl-sh: rgba(0,0,0,.3); --gl-sh-h: rgba(0,0,0,.5); --gl-spot: rgba(214, 160, 130, .09); --gl-grid: rgba(255,255,255,.05); --gl-frost: rgba(31, 27, 23, .82); } }
+:root[data-theme="dark"] { --gl-col: #1b1713; --gl-col-line: rgba(255,255,255,.06); --gl-card: rgba(38, 33, 28, .92); --gl-line: rgba(255,255,255,.08); --gl-line-h: rgba(255,255,255,.18); --gl-hi: rgba(255,255,255,.07); --gl-sheen: rgba(255,255,255,.06); --gl-sh: rgba(0,0,0,.3); --gl-sh-h: rgba(0,0,0,.5); --gl-spot: rgba(214, 160, 130, .09); --gl-grid: rgba(255,255,255,.05); --gl-frost: rgba(31, 27, 23, .82); }
+
+/* 2 · углублённые колонки */
+.board .col { background: var(--gl-col); border: 1px solid var(--gl-col-line); }
+.board .col-done { background: color-mix(in srgb, var(--accent) 5%, var(--gl-col)); }
+.board .col h3 .col-name { letter-spacing: -.02em; }
+.board .col h3 .col-count, .bundle-c, .brow-t, .card .meta, .bundle-d { font-variant-numeric: tabular-nums; }
+.board .col h3 .col-count { display: inline-block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.board .col h3 .col-count.pop { animation: gl-pop .32s var(--gl-ease); }
+@keyframes gl-pop { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+
+/* 3 · приподнятые карточки: поверхность на обёртке, внутренняя кнопка прозрачна */
+.board .card-wrap:not(.brow), .board .bundle {
+  position: relative; margin-bottom: 8px; border: 1px solid var(--gl-line); border-radius: 12px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(180deg, var(--gl-sheen) 0%, rgba(255, 255, 255, 0) 96px), var(--gl-card);
+  box-shadow: inset 0 1px 0 var(--gl-hi), 0 2px 10px var(--gl-sh);
+  transition: border-color .24s var(--gl-ease), box-shadow .24s var(--gl-ease), transform .24s var(--gl-ease);
+}
+.board .card-wrap:not(.brow) > .card { position: relative; z-index: 1; margin: 0; background: transparent; border: 0; box-shadow: none; }
+.board .card-wrap:not(.brow) > .card:hover { border: 0; }
+.board .card-check, .board .card-menu { z-index: 2; }
+.board .card .who { letter-spacing: -.02em; }
+.board .bundle .bundle-n { letter-spacing: -.02em; }
+.board .bundle-h, .board .bundle-b { position: relative; z-index: 1; }
+.board .bundle { padding: 0; }
+.board .bundle-c { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; }
+.board .bundle-d { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; }
+.board .flag { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent), 0 0 0 1px rgba(255, 255, 255, .5); }
+
+/* 4 · стеклянные всплывающие меню */
+.popover { background: var(--gl-frost); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--gl-line); box-shadow: inset 0 1px 0 var(--gl-hi), 0 16px 40px var(--gl-sh-h); transition: opacity .2s var(--gl-ease), transform .2s var(--gl-ease); }
+
+/* hover: тонкая граница + прожектор + сетка, проявляемая вокруг курсора */
+@media (hover: hover) and (pointer: fine) {
+  .board .card-wrap:not(.brow):hover, .board .bundle:hover { border-color: var(--gl-line-h); box-shadow: inset 0 1px 0 var(--gl-hi), 0 10px 28px var(--gl-sh-h); }
+  .board .card-wrap:not(.brow)::before, .board .bundle::before, .board .card-wrap:not(.brow)::after, .board .bundle::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .24s var(--gl-ease); }
+  .board .card-wrap:not(.brow)::before, .board .bundle::before { z-index: 0; background: radial-gradient(240px circle at var(--x, 50%) var(--y, 50%), var(--gl-spot), transparent 70%); }
+  .board .card-wrap:not(.brow)::after, .board .bundle::after { z-index: 0; background-image: linear-gradient(var(--gl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--gl-grid) 1px, transparent 1px); background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(180px circle at var(--x, 50%) var(--y, 50%), #000, transparent); mask-image: radial-gradient(180px circle at var(--x, 50%) var(--y, 50%), #000, transparent); }
+  .board .card-wrap:not(.brow):hover::before, .board .bundle:hover::before, .board .card-wrap:not(.brow):hover::after, .board .bundle:hover::after { opacity: 1; }
+  /* микро-наклон: только отдельные карточки и свёрнутые пакеты, не при перетаскивании */
+  .board .card-wrap:not(.brow), .board .bundle:not(.open) { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); will-change: transform; }
+  body.is-dragging .board .card-wrap, body.is-dragging .board .bundle { transform: none !important; }
+}
+
+/* тактильное нажатие */
+.bundle-ll, .card-check, .card-menu, .board .col-menu, .bundle-tg, .arc-btn { transition: transform .18s var(--gl-ease), background .18s var(--gl-ease), border-color .18s var(--gl-ease); }
+.bundle-ll:active, .card-check:active, .card-menu:active, .board .col-menu:active, .bundle-tg:active, .arc-btn:active, .col-arc:active { transform: scale(.97); }
+
+/* живой сигнал: «пинг» в Live Link */
+.bundle-ll { display: inline-flex; align-items: center; gap: 6px; }
+.bundle-ll::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #5F8F6E; box-shadow: 0 0 0 0 rgba(95, 143, 110, .5); order: -1; animation: gl-ping 2.2s var(--gl-ease) infinite; }
+@keyframes gl-ping { 0% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(95, 143, 110, .55); } 70%, 100% { transform: scale(1); box-shadow: 0 0 0 7px rgba(95, 143, 110, 0); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .board .card-wrap, .board .bundle, .bundle-ll, .card-check, .card-menu, .popover, .board .col h3 .col-count, .bundle-ll::before { transition: none !important; animation: none !important; transform: none !important; }
+  .board .card-wrap::before, .board .bundle::before, .board .card-wrap::after, .board .bundle::after { display: none; }
+}

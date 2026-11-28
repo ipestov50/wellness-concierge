@@ -294,12 +294,41 @@ function view(app) {
     smoothRender();
   });
   app.querySelector('[data-arc-toggle]')?.addEventListener('click', () => { ui.reqView = arc ? 'board' : 'archive'; smoothRender(); scrollTo(0, 0); });
-  if (board && !arc) enableDrag(app.querySelector('#board'));
+  if (board && !arc) { enableDrag(app.querySelector('#board')); enableGlass(app.querySelector('#board')); }
   if (cal && cal$) cal$.bindCalendar(app);
   if (myday) bindDay(app);
   bindSmart(app);
 }
 registerView('requests', view);
+
+// ---------- Warm Glass: прожектор, микро-наклон, всплеск счётчиков (только мышь) ----------
+const colCounts = new Map();
+function popCounters(board) {
+  board.querySelectorAll('.col').forEach((col) => {
+    const k = col.dataset.status, n = col.querySelector('.col-count'); if (!n) return;
+    if (colCounts.has(k) && colCounts.get(k) !== n.textContent) { n.classList.add('pop'); setTimeout(() => n.classList.remove('pop'), 400); }
+    colCounts.set(k, n.textContent);
+  });
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let glRaf = 0;
+function enableGlass(board) {
+  const hit = (t) => t.closest('.card-wrap:not(.brow), .bundle');
+  board.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || dragActive || calm.matches) return;
+    const el = hit(e.target); if (!el) return;
+    cancelAnimationFrame(glRaf);
+    glRaf = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--x', `${e.clientX - r.left}px`); el.style.setProperty('--y', `${e.clientY - r.top}px`);
+      if (el.classList.contains('open')) return; // раскрытый пакет не наклоняем: ○, ⋯ и Live Link остаются неподвижными
+      el.style.setProperty('--ry', `${((px - .5) * 6).toFixed(2)}deg`); el.style.setProperty('--rx', `${((.5 - py) * 5).toFixed(2)}deg`);
+    });
+  });
+  board.addEventListener('pointerout', (e) => { const el = hit(e.target); if (el && !el.contains(e.relatedTarget)) { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); } });
+  board.addEventListener('pointerdown', (e) => { const el = hit(e.target); if (el) { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); } });
+  popCounters(board);
+}
 
 // ---------- перетаскивание (мышь и палец) ----------
 let suppressClick = false;
