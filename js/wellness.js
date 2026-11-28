@@ -464,8 +464,9 @@ export function openWellness(presetClient) {
         ['What cuisines or culinary styles are you most drawn to right now?', ['Contemporary Japanese / Asian', 'Mediterranean / fresh seafood', 'Modern European / French', 'Prime grill / steakhouse', 'Plant-forward / clean wellness']],
       ],
       transfers: [
-        dep ? [`For your ${dep} flight, should we request a late check-out?`, ['Request late check-out', 'Standard check-out + lounge', 'Not needed']]
-          : [`Do you have a preferred departure window on ${depDay}, and should we request a late check-out?`, ['Request late check-out', 'Afternoon flight', 'Evening flight']],
+        !dep ? [`Do you have a preferred departure window on ${depDay}, and should we request a late check-out?`, ['Request late check-out', 'Afternoon flight', 'Evening flight']]
+          : mins(dep) >= 17 * 60 ? [`With your ${dep} flight, would a late check-out keep the suite yours until the airport transfer?`, ['Request late check-out', 'Standard check-out + luggage storage', 'Not needed']]
+          : [`With your ${dep} flight, how should we make your departure day effortless?`, ['Express check-out the night before', 'Breakfast box for the road', `Chauffeur + Fast Track at ${fmtT(mins(dep) - 180)}`]],
         ['Shall we arrange your private airport transfer, plus Fast Track or VIP lounge?', ['Chauffeur + Fast Track', 'Chauffeur only', 'No transfer needed']],
       ],
     })[k];
