@@ -61,7 +61,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
-  const S = { studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -292,8 +292,24 @@ export function openWellness(presetClient) {
   };
   const buildTripFlowNotes = () => { const m = {}; for (const r of ['arrival', 'bridge', 'checkin', 'dining', 'spa', 'activity', 'depart', 'transfer']) m[r] = noteFor(r); return m; };
 
+  // ---------- per-event transfer: pickup = event start − (drive + VIP buffer) ----------
+  const DRIVES = [10, 15, 20, 30, 45], BUFS = [5, 10, 15], XMODES = ['Drop-off', 'Chauffeur waits'];
+  const defVehicle = () => { const picked = entries('bridge').filter((en) => en.done && en.tier === 1).flatMap((en) => selOf(en)).find((x) => /mercedes|suv|van/i.test(x) && !/^no transfer/i.test(x)); return picked || lugVehicles()[0] || 'Mercedes S-Class'; };
+  const driveFrom = (p) => { const m = /(\d{1,2})\s*(?:min|m)\b[^.]{0,12}(?:drive|by car)/i.exec(`${p.commute_note || ''} ${p.guestNotes || ''}`); const v = m ? +m[1] : 15; return DRIVES.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)); };
+  const pickupAt = (time, x) => fmtT(mins(time) - x.drive - x.buf);
+  const xferLine = (key, time) => { const x = S.xfer.get(key); return x && time && /^\d\d:\d\d$/.test(time) ? `${pickupAt(time, x)} Pickup · ${x.veh} (${x.drive} min drive + ${x.buf} min buffer · ${x.mode})` : ''; };
+  const xferAnswers = () => [...buildPlan(true)].map(([k, it]) => ({ k, it, line: xferLine(k, it.time) })).filter((x) => x.line).map((x) => ({ question: `Timed pickup for ${x.it.title} (${x.it.date} ${x.it.time})`, answer: x.line }));
+  const xferHtml = (key, time, role) => {
+    if (!/^\d\d:\d\d$/.test(time || '') || role === 'arrival' || role === 'depart' || role === 'transfer' || role === 'checkin' || role === 'bridge') return '';
+    const saved = S.xfer.get(key), open = S.xo === key, d = S.xd, k = esc(key);
+    const chip = (attr, val, label, on) => `<button type="button" class="wl-xc" ${attr}="${esc(val)}" data-xk="${k}" aria-pressed="${on}">${esc(label)}</button>`;
+    const line = saved ? `<div class="wl-xl">↳ ${esc(xferLine(key, time))}</div>` : '';
+    const acts = open ? '' : `<span class="wl-xa"><button type="button" class="wl-xb" data-xo="${k}">${saved ? 'Edit transfer' : '+ Transfer'}</button>${saved ? `<button type="button" class="wl-xb" data-xx="${k}" aria-label="Remove transfer">×</button>` : ''}</span>`;
+    const ed = open && d ? `<div class="wl-xe"><div class="wl-xr"><span>Drive</span>${DRIVES.map((v) => chip('data-xd', v, `${v}m`, d.drive === v)).join('')}</div><div class="wl-xr"><span>Buffer</span>${BUFS.map((v) => chip('data-xb', v, `+${v}m`, d.buf === v)).join('')}</div><div class="wl-xr"><span>Vehicle</span>${[...new Set([d.veh, 'Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV'])].map((v) => chip('data-xv', v, v, d.veh === v)).join('')}</div><div class="wl-xr"><span>Mode</span>${XMODES.map((v) => chip('data-xm', v, v === 'Chauffeur waits' ? 'Chauffeur waits / Return' : v, d.mode === v)).join('')}</div><div class="wl-xp" aria-live="polite">Pickup at ${esc(pickupAt(time, d))} (${d.drive}m drive + ${d.buf}m buffer)</div><div class="wl-xr"><button type="button" class="wl-xs" data-xs="${k}">Save transfer</button><button type="button" class="wl-xb" data-xcancel="1">Cancel</button></div></div>` : '';
+    return `${line}${acts}${ed}`;
+  };
   const flowItems = () => {
-    const ds = tripDays(), rows = [], plan = [...buildPlan(true).values()];
+    const ds = tripDays(), rows = [], plan = [...buildPlan(true)].map(([key, v]) => ({ ...v, key }));
     ds.forEach((d, i) => {
       const first = i === 0, last = i === ds.length - 1 && ds.length > 1, it = [];
       const suffix = first && last ? '' : first ? (bridge() ? ' · Arrival & Bridge' : ' · Arrival') : last ? ' · Departure' : '';
@@ -302,7 +318,7 @@ export function openWellness(presetClient) {
         if (bridge()) it.push([arrT(), 'Bridge → 15:00 check-in', 'bridge', 'bridge']);
         else if (arrT()) it.push([early() ? arrT() : fmtT(Math.max(mins(arrT()), 15 * 60)), early() ? 'Early check-in' : 'Check-in', 'fixed', 'checkin']);
       }
-      for (const p of plan.filter((x) => x.date === d.date)) it.push([p.time, p.title + (p.venueName ? ` · ${p.venueName}` : ''), p.kind === 'included' ? 'inc' : 'anchor', p.role]);
+      for (const p of plan.filter((x) => x.date === d.date)) it.push([p.time, p.title + (p.venueName ? ` · ${p.venueName}` : ''), p.kind === 'included' ? 'inc' : 'anchor', p.role, p.key]);
       if (last && depT()) { it.push([fmtT(mins(depT()) - 180), 'Airport transfer', 'fixed', 'transfer']); it.push([depT(), 'Departure', 'fixed', 'depart']); }
       else if (last) it.push(['—', 'Departure · time to confirm', 'fixed', 'depart']);
       it.sort((a, c) => String(a[0]).localeCompare(String(c[0])));
@@ -316,7 +332,7 @@ export function openWellness(presetClient) {
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : 'Already booked'}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
     const notes2 = buildTripFlowNotes();
-    box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role]) => `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
+    box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
     ec.classList.toggle('need', need); ec.classList.toggle('on', early());
     $('#wl-ect').textContent = early() ? 'Early check-in confirmed · straight to the suite' : need ? `Lands ${arrT()} · pre-check-in bridge until 15:00` : 'Standard check-in 15:00–16:00';
@@ -506,6 +522,7 @@ export function openWellness(presetClient) {
     try {
       const idx = STAGES.findIndex((x) => x.key === k), all = answered();
       const priorStagesCaptured = STAGES.slice(0, idx).map((x) => ({ stage: x.key, label: x.label, answers: all.filter((a) => a.stage === x.key).map((a) => ({ question: a.text, answer: a.answer })) })).filter((g) => g.answers.length);
+      const xa = xferAnswers(); if (xa.length) priorStagesCaptured.push({ stage: 'transfers', label: 'Timed transfers', answers: xa });
       const r = await api('discovery-questions', { kind: 'discovery', stageId: k, focusStage: k, stageQ1Answer: ansOf(k, 1), stageQ2Answer: ansOf(k, 2), priorStagesCaptured, ...payload(), answered: all.map((a) => ({ stage: a.stage, tier: a.tier, question: a.text, answer: a.answer })) }, { signal: m.signal });
       if (r.signals) { S.signals = r.signals; paintSignals(); }
       const q = (r.questions || [])[0];
@@ -625,9 +642,9 @@ export function openWellness(presetClient) {
   const setBusy = (on, text) => { S.busy = on; const b = $('#wl-go-gen'); b.disabled = on; b.textContent = on ? (text || 'Generating…') : GEN_LABEL; };
   const buildOut = async () => {
     const approved = [...buildPlan(false).values()].filter((x) => x.kind === 'included').map((x) => ({ kind: x.suggestionKind, title: x.title, venueName: x.venueName, address: x.address, why: x.why, date: x.date, time: x.time }));
-    const key = JSON.stringify([payload(), answered().map((q) => q.answer), S.signals, approved]);
+    const key = JSON.stringify([payload(), answered().map((q) => q.answer), S.signals, approved, xferAnswers()]);
     if (S.out && S.outKey === key) return true;
-    try { S.out = await api('gamma-prompt', { kind: 'gamma', ...payload(), signals: S.signals, approvedSuggestions: approved, answers: answered().map((q) => ({ category: q.category, question: q.text, answer: q.answer })) }, { signal: m.signal }); S.outKey = key; S.studio.edited = false; paintFlow(); return true; }
+    try { S.out = await api('gamma-prompt', { kind: 'gamma', ...payload(), signals: S.signals, approvedSuggestions: approved, answers: [...answered().map((q) => ({ category: q.category, question: q.text, answer: q.answer })), ...xferAnswers().map((x) => ({ category: 'Transfers', ...x }))] }, { signal: m.signal }); S.outKey = key; S.studio.edited = false; paintFlow(); return true; }
     catch (e) { if (e.name !== 'AbortError') toast(e.message === 'rate_limited' ? 'Gemini limit — try again shortly' : 'Could not build it — please retry', 'err'); return false; }
   };
 
@@ -769,7 +786,7 @@ export function openWellness(presetClient) {
       const status = confirmedKey(), items = buildPlan(true), flowNotes = buildTripFlowNotes();
       let n = 0;
       for (const [k, it] of items) {
-        const guestNote = [it.guestNotes, flowNotes[it.role]].filter(Boolean).join(' ').slice(0, 580) || null;
+        const xl = xferLine(k, it.time), guestNote = [[it.guestNotes, flowNotes[it.role]].filter(Boolean).join(' ').slice(0, 579 - xl.length), xl].filter(Boolean).join(' ') || null;
         const data = { client_id: cid, trip_id: S.ids.trip, summary: it.title, category: it.category || 'Other', status, urgency: 'normal', deadline: zonedIso(it.date, it.time, tz), guest_visible: true,
           venue: it.venueName ? { name: it.venueName, address: it.address || '' } : null, guest_note: guestNote, original_message: 'Jarvis: Wellness itinerary' };
         const row = await save('requests', S.ids.items.get(k) || null, data); S.ids.items.set(k, row.id); n++;
@@ -813,6 +830,11 @@ export function openWellness(presetClient) {
       return;
     }
     if (t.closest('#wl-go-gen')) return generate();
+    const xo = t.closest('[data-xo]'); if (xo) { const key = xo.dataset.xo, it = buildPlan(true).get(key); S.xo = key; S.xd = { ...(S.xfer.get(key) || { drive: it ? driveFrom(it) : 15, buf: 10, veh: defVehicle(), mode: 'Drop-off' }) }; return paintFlow(); }
+    const xx = t.closest('[data-xx]'); if (xx) { S.xfer.delete(xx.dataset.xx); S.xo = null; return paintFlow(); }
+    if (t.closest('[data-xcancel]')) { S.xo = null; return paintFlow(); }
+    if (t.closest('[data-xs]')) { S.xfer.set(S.xo, { ...S.xd }); S.xo = null; return paintFlow(); }
+    const xc = t.closest('.wl-xc'); if (xc && S.xd) { const d = xc.dataset; if (d.xd) S.xd.drive = +d.xd; if (d.xb) S.xd.buf = +d.xb; if (d.xv) S.xd.veh = d.xv; if (d.xm) S.xd.mode = d.xm; return paintFlow(); }
     const ans = t.closest('[data-ans]'); if (ans) return toggleChip(ans.dataset.id, ans.dataset.ans);
     const lug = t.closest('[data-lug]'); if (lug) { S.luggage = S.luggage === lug.dataset.lug ? '' : lug.dataset.lug; paintQs(); paintFlow(); return; }
     const hot = t.closest('[data-hotel]'); if (hot) { S.hotel = S.hotel === hot.dataset.hotel ? '' : hot.dataset.hotel; paintQs(); paintFlow(); return; }
