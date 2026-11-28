@@ -896,7 +896,7 @@ export function openWellness(presetClient) {
     if (e.key === 'Enter' && e.target.classList?.contains('wq-input')) { e.preventDefault(); if (e.target.hasAttribute('data-note-in')) saveNote(e.target.dataset.id, e.target.value); else answer(e.target.dataset.id, e.target.value); }
     else if (e.key === 'Enter' && (e.target.id === 'wl-ca' || e.target.id === 'wl-cq')) { e.preventDefault(); saveOwn(); }
     else if (e.key === 'Enter' && (e.target.id === 'wl_a_act' || e.target.id === 'f-wl_a_time')) { e.preventDefault(); addAnchor(); }
-    else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'submit') { e.preventDefault(); e.stopPropagation(); } // Enter in any other field never submits (= closes) the cockpit
+    else if (e.key === 'Enter' && (e.target.tagName === 'SELECT' || (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'submit'))) { e.preventDefault(); e.stopPropagation(); } // Enter in any other field never submits (= closes) the cockpit
   });
   f.addEventListener('submit', (e) => { if (!e.submitter || e.submitter.id !== 'ok') { e.preventDefault(); e.stopImmediatePropagation(); } }, true); // only the Close button may submit
 
