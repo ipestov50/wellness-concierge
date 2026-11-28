@@ -610,7 +610,7 @@ export function openWellness(presetClient) {
       const r = await api('discovery-questions', { kind: 'discovery', signalsOnly: true, currentNotes: val('wl_notes') }, { signal: ctrl.signal });
       if (ctrl === S.ctrl && r.signals) { S.signals = r.signals; paintSignals(); }
       if (ctrl === S.ctrl && r.extract) { S.af.state = 'ok'; runExtract(cleanExtract(r.extract)); }
-    } catch (e) { if (e?.name !== 'AbortError') { S.af.state = 'rest'; paintAF(); } /* signals are optional: the local reader keeps working */ }
+    } catch (e) { if (e?.name !== 'AbortError') { S.af.state = e?.message === 'rate_limited' ? 'rest' : 'err'; paintAF(); } /* signals are optional: the local reader keeps working */ }
   };
   // ---------- notes → fields: a free-form note is sorted into the cockpit (local rules always, Gemini on top) ----------
   const afKey = (t, v) => `${t}:${String(v).toLowerCase()}`;
@@ -641,7 +641,7 @@ export function openWellness(presetClient) {
     const ap = S.af.applied.map((a, i) => `<span class="wl-afa">✦ ${esc(a.label)}${a.undo ? `<button type="button" data-af-undo="${i}" aria-label="Undo: ${esc(a.label)}">×</button>` : ''}</span>`).join('');
     const pr = S.af.props.map((p, i) => `<span class="wl-afp${p.risk ? ' risk' : ''}"><span>${p.risk ? '⚠ ' : ''}${esc(p.label)}</span><button type="button" data-af-ok="${i}" aria-label="Accept: ${esc(p.label)}">✓</button><button type="button" data-af-no="${i}" aria-label="Dismiss: ${esc(p.label)}">×</button></span>`).join('');
     const calm = S.af.props.filter((p) => !p.risk).length;
-    el.innerHTML = `${ap ? `<div class="wl-afh">Filled from your notes — please check</div><div class="wl-afr">${ap}</div>` : ''}${pr ? `<div class="wl-afh">Jarvis suggests</div><div class="wl-afr">${pr}</div>${calm > 1 ? '<button type="button" class="wl-afall" data-af-all>Accept all suggestions</button>' : ''}` : ''}${S.af.state === 'rest' ? '<div class="wl-afs">Jarvis is resting — basic recognition is on</div>' : ''}`;
+    el.innerHTML = `${ap ? `<div class="wl-afh">Filled from your notes — please check</div><div class="wl-afr">${ap}</div>` : ''}${pr ? `<div class="wl-afh">Jarvis suggests</div><div class="wl-afr">${pr}</div>${calm > 1 ? '<button type="button" class="wl-afall" data-af-all>Accept all suggestions</button>' : ''}` : ''}${S.af.state === 'rest' ? '<div class="wl-afs">Jarvis is resting (Gemini limit) — basic recognition is on</div>' : S.af.state === 'err' ? '<div class="wl-afs">Jarvis could not read the notes just now — basic recognition is on, it retries on your next edit</div>' : ''}`;
   };
   const runExtract = (ai) => {
     if (ai) S.af.ai = ai; if (!val('wl_notes').trim() && !val('wl_goal').trim()) { S.af.ai = null; }
