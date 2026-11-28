@@ -63,6 +63,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
@@ -153,9 +154,11 @@ export function openWellness(presetClient) {
     let cells = '<span></span>'.repeat(lead);
     for (let d = 1; d <= dim; d++) {
       const date = `${ym}-${String(d).padStart(2, '0')}`, a = arrival(), b = departure();
-      const cls = [date === a && 'from', date === b && 'to', a && b && date > a && date < b && 'mid', date === today && 'today'].filter(Boolean).join(' ');
-      cells += `<button type="button" class="wl-cd ${cls}" data-cd="${date}" aria-label="${esc(fmtFull(date))}"${date === a || date === b ? ' aria-pressed="true"' : ''}><span class="tnum">${d}</span></button>`;
+      const col = (lead + d - 1) % 7, isFrom = date === a && b && b > a, isTo = date === b && a && b > a, isMid = a && b && date > a && date < b;
+      const cls = [date === a && 'from', date === b && 'to', isMid && 'mid', date === today && 'today', (isMid || isTo) && col === 0 && 'wk-s', (isMid || isFrom) && col === 6 && 'wk-e', date === S.cal.pop && 'pop', (isMid || isFrom || isTo) && S.cal.shine && 'shine'].filter(Boolean).join(' ');
+      cells += `<button type="button" class="wl-cd ${cls}" data-cd="${date}" style="--k:${(lead + d - 1) % 7 + Math.floor((lead + d - 1) / 7)}" aria-label="${esc(fmtFull(date))}"${date === a || date === b ? ' aria-pressed="true"' : ''}><span class="tnum">${d}</span></button>`;
     }
+    S.cal.pop = ''; S.cal.shine = false; // one-shot: spring on the picked endpoint, one light sweep over a locked range
     $('#wl-cal').innerHTML = `<div class="wl-ch"><button type="button" class="wl-cn" data-cn="-1" aria-label="Previous month">‹</button><b>${esc(monthName(ym))}</b><button type="button" class="wl-cn" data-cn="1" aria-label="Next month">›</button></div>
       <div class="wl-cw">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<span>${w}</span>`).join('')}</div><div class="wl-cg">${cells}</div>
       <div class="wl-cf"><span>${S.cal.field === 'from' ? 'Choose the arrival date' : 'Now choose the departure date'}</span></div>`;
@@ -170,13 +173,14 @@ export function openWellness(presetClient) {
     f.elements.wl_to.dispatchEvent(new Event('change', { bubbles: true })); // runs the same sync as any date change
   };
   const pickDay = (date) => {
-    const a = arrival(), b = departure();
-    if (S.cal.field === 'from') { setRange(date, b && b >= date ? b : ''); S.cal.field = 'to'; S.cal.month = date.slice(0, 7); }
-    else if (!a || date < a) { setRange(date, ''); S.cal.field = 'to'; S.cal.month = date.slice(0, 7); }
-    else { setRange(a, date); S.cal.open = false; }
-    paintCal();
+    const a = arrival(), b = departure(); clearTimeout(S.cal.t);
+    const cue = () => { const ar = f.querySelector('.wl-arrow'); if (!ar) return; ar.classList.remove('nudge'); void ar.offsetWidth; ar.classList.add('nudge'); };
+    if (S.cal.field === 'from') { setRange(date, b && b >= date ? b : ''); S.cal.field = 'to'; S.cal.month = date.slice(0, 7); cue(); }
+    else if (!a || date < a) { setRange(date, ''); S.cal.field = 'to'; S.cal.month = date.slice(0, 7); cue(); }
+    else { setRange(a, date); S.cal.shine = true; S.cal.t = setTimeout(() => { S.cal.open = false; paintCal(); }, calm.matches ? 0 : 950); } // stay open for the light sweep, then fold
+    S.cal.pop = date; paintCal();
   };
-  const openCal = (field) => { S.cal.field = field; S.cal.open = !(S.cal.open && S.cal.field === field && f.querySelector(`[data-pick="${field}"].on`)); S.cal.month = (field === 'to' ? departure() || arrival() : arrival() || departure() || ymd(new Date())).slice(0, 7); paintCal(); };
+  const openCal = (field) => { S.cal.field = field; S.cal.open = !(S.cal.open && S.cal.field === field && f.querySelector(`[data-pick="${field}"].on`)); S.cal.month = (field === 'to' ? departure() || arrival() : arrival() || departure() || ymd(new Date())).slice(0, 7); clearTimeout(S.cal.t); S.cal.shine = !!(S.cal.open && arrival() && departure()); paintCal(); };
 
   // ---------- dates ⇄ duration (two-way) ----------
   const paintDur = () => {
@@ -925,7 +929,6 @@ export function openWellness(presetClient) {
     } catch { S.restored = false; }
   }
   // visual only: emerald cursor spotlight on the right-hand cards (mouse only) and a pop on a chip when it is selected
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let spotRaf = 0;
   f.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || calm.matches) return;
@@ -937,6 +940,20 @@ export function openWellness(presetClient) {
     const b = e.target.closest('.wl-chip, .wl-tag, .wq-c'); if (!b || calm.matches) return;
     const key = b.textContent; requestAnimationFrame(() => f.querySelectorAll('.wl-chip[aria-pressed="true"], .wl-tag[aria-pressed="true"], .wq-c[aria-pressed="true"]').forEach((x) => { if (x.textContent === key) { x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); setTimeout(() => x.classList.remove('pop'), 400); } }));
   });
+  // live preview of the stay while choosing the departure date, with a floating nights pill (class toggles only, no repaint)
+  const clearPreview = () => { f.querySelectorAll('#wl-cal .is-preview-range, #wl-cal .is-preview-end').forEach((c) => c.classList.remove('is-preview-range', 'is-preview-end')); f.querySelector('#wl-cal .wl-nt')?.remove(); };
+  f.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const cell = e.target.closest('#wl-cal [data-cd]'), a = arrival();
+    if (!cell || S.cal.field !== 'to' || !a || cell.dataset.cd <= a) return clearPreview();
+    const hv = cell.dataset.cd; clearPreview();
+    f.querySelectorAll('#wl-cal [data-cd]').forEach((c) => { const d = c.dataset.cd; if (d > a && d < hv) c.classList.add('is-preview-range'); });
+    cell.classList.add('is-preview-end');
+    const n = diff(a, hv), grid = cell.parentElement, tip = document.createElement('i');
+    tip.className = 'wl-nt'; tip.setAttribute('aria-hidden', 'true'); tip.textContent = `${n} night${n === 1 ? '' : 's'}`;
+    tip.style.left = `${cell.offsetLeft + cell.offsetWidth / 2}px`; tip.style.top = `${cell.offsetTop}px`; grid.append(tip);
+  });
+  f.addEventListener('pointerout', (e) => { if (!e.relatedTarget?.closest?.('#wl-cal [data-cd]')) clearPreview(); });
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); setStatus('idle', 'Waiting for the call brief'); paintQs();

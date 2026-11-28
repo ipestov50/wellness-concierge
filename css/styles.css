@@ -4185,3 +4185,33 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .brow.pop .card-check.on { animation: brow-pop .34s var(--gl-ease, cubic-bezier(0.22, 1, 0.36, 1)); }
 @keyframes brow-pop { 0% { transform: scale(.9); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .brow.pop .card-check.on { animation: none; } }
+
+/* ================= Date picker: Liquid Emerald range trail ================= */
+.ov.wl .wl-cal .wl-cg { position: relative; }
+.ov.wl .wl-cd.mid, .ov.wl .wl-cd.from, .ov.wl .wl-cd.to { background: none; }
+.ov.wl .wl-cd::before, .ov.wl .wl-cd::after { content: ''; position: absolute; top: 3px; bottom: 3px; left: 0; right: 0; pointer-events: none; opacity: 0; }
+.ov.wl .wl-cd.mid::before, .ov.wl .wl-cd.from::before, .ov.wl .wl-cd.to::before { opacity: 1; background: rgba(31, 94, 84, .1); box-shadow: inset 0 1px 0 rgba(31, 94, 84, .12), inset 0 -1px 0 rgba(31, 94, 84, .12); }
+.ov.wl .wl-cd.from::before { left: 50%; }
+.ov.wl .wl-cd.to::before { right: 50%; }
+.ov.wl .wl-cd.from.to::before { opacity: 0; }
+.ov.wl .wl-cd.mid.wk-s::before { border-radius: 19px 0 0 19px; } .ov.wl .wl-cd.mid.wk-e::before { border-radius: 0 19px 19px 0; }
+.ov.wl .wl-cd.to.wk-s::before { border-radius: 19px 0 0 19px; } .ov.wl .wl-cd.from.wk-e::before { border-radius: 0 19px 19px 0; }
+.ov.wl .wl-cd.from span, .ov.wl .wl-cd.to span { background: #1F5E54; box-shadow: 0 4px 12px rgba(31, 94, 84, .28); }
+/* единичный диагональный блик по закреплённому диапазону */
+.ov.wl .wl-cd.shine::after { opacity: 1; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .85), transparent); transform: translateX(-100%); animation: wl-sweep .7s var(--wl-ease, cubic-bezier(0.22, 1, 0.36, 1)) both; animation-delay: calc(var(--k, 0) * 30ms); }
+@keyframes wl-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+/* пружинка выбранной даты */
+.ov.wl .wl-cd.pop span { animation: wl-spring .32s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes wl-spring { 0% { transform: scale(.84); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+/* предпросмотр поездки при наведении */
+.ov.wl .wl-cd.is-preview-range::before { opacity: 1; background: rgba(31, 94, 84, .06); box-shadow: none; border-top: 1px dashed rgba(31, 94, 84, .25); border-bottom: 1px dashed rgba(31, 94, 84, .25); }
+.ov.wl .wl-cd.is-preview-end span { box-shadow: inset 0 0 0 1.5px rgba(31, 94, 84, .45); }
+.ov.wl .wl-nt { position: absolute; z-index: 20; pointer-events: none; transform: translate(-50%, -100%); margin-top: -2px; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .85); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .22), 0 6px 16px -6px rgba(31, 41, 38, .25); color: #1F5E54; font: 600 11px/1.2 var(--f-body); white-space: nowrap; font-variant-numeric: tabular-nums; animation: wl-nt-in .2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes wl-nt-in { from { opacity: 0; transform: translate(-50%, calc(-100% + 4px)); } to { opacity: 1; transform: translate(-50%, -100%); } }
+/* стрелка → в шапке и стрелки месяцев */
+.ov.wl .wl-arrow.nudge { animation: wl-nudge .6s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes wl-nudge { 0% { transform: translateX(0); color: var(--tp-mut); } 40% { transform: translateX(3px); color: #1F5E54; } 100% { transform: translateX(0); color: var(--tp-mut); } }
+.ov.wl .wl-cn { transition: transform .18s cubic-bezier(0.22, 1, 0.36, 1), background .2s; }
+.ov.wl .wl-cn:hover { background: rgba(31, 94, 84, .12); }
+.ov.wl .wl-cn:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .ov.wl .wl-cd::after, .ov.wl .wl-cd.pop span, .ov.wl .wl-arrow.nudge, .ov.wl .wl-nt, .ov.wl .wl-cn { animation: none !important; transition: none !important; } .ov.wl .wl-cd.shine::after { display: none; } }
