@@ -55,7 +55,7 @@ export default async function handler(req, res) {
       stage: { key: stage.key, title: stage.label, deepDivePlan: stage.plan },
       destination: t.destination, nights: t.durationDays ? t.durationDays - 1 : null, tripDates: tripDates(t),
       arrivalTime: t.arrivalTime || null, departureTime: t.departureTime || null, earlyCheckInConfirmed: t.earlyCheckIn, preCheckInBridgeNeeded: bridgeNeeded(t),
-      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
+      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverMention: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes,
       stageQ1Answer: q1, stageQ2Answer: q2, priorStagesCaptured: prior,
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
@@ -66,6 +66,9 @@ export default async function handler(req, res) {
 Rules:
 - Razor-sharp spoken English, 8 to 12 words, one idea, no jargon. Exactly 3 short, genuinely different quick answers (the concierge may tick several, so make them combinable, not mutually exclusive).
 - If ctx.occasion is set (birthday, anniversary, business + rest, family milestone) let it shape the question; if hotelStatus is "need", accommodation is still open, so keep it in mind for the welcome stage.
+- If ctx.hotelName is set, the guest stays there (already city-anchored): use its real neighbourhood for distances and walking times; never invent facts about the hotel.
+- If ctx.occasion is "Business + Rest" and the stage is City & Cultural Discovery or Dining, keep the question about practical executive logistics (executive lounge access, quiet call spaces, seamless transitions, discreet tables, pre-settled bills), not sightseeing.
+- If the stage is Body, Spa & Recovery, the question MUST be sensory personalisation tailored to the Q1 and Q2 answers: preferred aromatherapy scent (eucalyptus, lavender or unscented), massage pressure level, therapist gender preference, or ambient music and temperature. Never re-ask modality, areas of tension or timing.
 - Use the real details: destination geography and season, arrivalTime and departureTime (either may be null: never assume a time), party, the goal in the guest's words, fixed anchors and spontaneousCallNotes (any language).
 - Never ask what thisStageAnswersSoFar, otherStageAnswers, guestProfile or the notes already tell you.
 - contextTag: uppercase badge starting "RE: " naming what shaped the question.

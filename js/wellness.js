@@ -61,7 +61,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
-  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -330,7 +330,7 @@ export function openWellness(presetClient) {
     const rows = flowItems(), box = $('#wl-flow');
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
-    const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : 'Already booked'}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
+    const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
     const notes2 = buildTripFlowNotes();
     box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
@@ -366,9 +366,12 @@ export function openWellness(presetClient) {
 
   // ---------- 5-stage stepper: 3 progressively deeper questions per stage + own Q&A + captured shelf ----------
   const trig = (x) => { if (!S.trigger.includes(x)) S.trigger = [S.trigger, x].filter(Boolean).join('; ').slice(-400); };
+  // hotel name is always anchored to the trip city so distances and neighbourhoods resolve correctly
+  const hotelFull = () => { const h = S.hotel === 'booked' ? S.hotelName.trim().slice(0, 80) : '', d = val('wl_dest'); return h && d && !h.toLowerCase().includes(d.toLowerCase()) ? `${h}, ${d}` : h; };
+  const biz = () => S.occasion === 'Business + Rest';
   const payload = () => ({
     client_id: clientId(), guestName: val('wl_guest'), destination: val('wl_dest'), durationDays: days(), dateRange: { from: arrival(), to: departure() },
-    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, luggage: S.luggage,
+    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, hotelName: hotelFull(), luggage: S.luggage,
     allergies: allergies(), currentNotes: val('wl_notes'), liveNotes: val('wl_notes'), fixedAnchors: S.anchors,
   });
   // Q1 and Q2 of every stage are fixed and local: 0 ms, never replaced by a network response
@@ -381,7 +384,7 @@ export function openWellness(presetClient) {
     return [];
   };
   const vehicleChips = () => ['Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV', ...(S.luggage === '4+ bags / stroller or gear' ? ['S-Class + luggage van'] : []), 'No transfer needed'];
-  const EXCLUSIVE = /^(no transfer needed|not needed|no preference|no restrictions|light \/ skip spa|thermal lounge is plenty|pure rest — skip sightseeing)$/i;
+  const EXCLUSIVE = /^(no transfer needed|not needed|no preference|no restrictions|light \/ skip spa|thermal lounge is plenty|pure rest — skip sightseeing|pure rest — no sightseeing|no injuries — full-body reset)$/i;
   const ansOf = (k, tier) => entries(k).find((en) => en.tier === tier && !en.custom && en.done)?.answer || '';
   const coreQs = (k) => {
     const kids = S.kids > 0, dep = depT(), depDay = departure() ? dateLabel(departure()) : 'your departure day';
@@ -393,19 +396,21 @@ export function openWellness(presetClient) {
           : bridge() ? [`Since you land at ${arrT()} before 15:00 check-in, how would you like to ease into the city?`, ['Thermal lounge & breakfast', 'Scenic chauffeur orientation', 'Request early check-in']]
           : ['Would you like to head straight to the hotel to unwind, or stop first?', ['Straight to hotel', 'Light café stop', 'Direct to dinner']],
       ],
-      culture: [
+      culture: biz() ? [
+        ['Where are your main open windows around meetings?', ['Early mornings (before 09:00)', 'Midday 1–2h breaks', 'Evenings after 19:00', 'Final day half-day']],
+        ['Between meetings, what would make your day effortless?', ['Executive lounge / quiet workspace', 'Chauffeur on standby', 'Short 45-min walk / reset', 'Private shopping / gift sourcing', 'Pure rest — no sightseeing']],
+      ] : [
         ['How many curated experiences per day feel ideal for your energy?', ['1 unhurried highlight/day', '2 balanced/day', 'Flexible & spontaneous']],
         [`Beyond relaxation, what draws you most to ${val('wl_dest') || 'the city'}?`, ['Private art & museums', 'Architecture & hidden quarters', 'Boutique shopping / ateliers', 'Pure rest — skip sightseeing']],
       ],
       wellness: [
-        thermal ? ['Building on your arrival thermal lounge, would you like to add a targeted treatment during your stay?', ['Deep-tissue / jet-lag recovery', 'Facial / holistic ritual', 'Thermal lounge is plenty']]
-          : ['Which wellness focus would restore you most during this stay?', ['Deep-tissue / massage', 'Thermal & hydrotherapy', 'Light / skip spa']],
-        kids ? ['During your spa or dinner time, how should we care for the children?', ['Vetted in-suite nanny', 'Supervised kids’ workshop', 'Staggered parent times']]
-          : ['Would you prefer restorative treatments in the morning or post-sightseeing before dinner?', ['Pre-dinner recovery', 'Morning ritual', 'Flexible']],
+        [thermal ? 'Building on your arrival thermal lounge, which treatment would restore you most?' : 'Which wellness modality would restore you most during this stay?', ['Deep-tissue / sports massage', 'Thermal / hammam & sauna', 'Jet-lag / lymphatic recovery', 'In-room treatment']],
+        ['Any specific areas of tension, injuries, or sensitivities the therapist should know about?', ['Neck & shoulders', 'Lower back', 'Jet-lag / legs & feet', 'No injuries — full-body reset', 'Sensitive skin / pregnancy / medical note', ...(kids ? ['Kids’ care during treatments'] : [])]],
       ],
       dining: [
-        ['What dining atmosphere suits your evenings best on this trip?', ['Intimate Michelin', 'Authentic local bistro', 'Light in-suite dining']],
-        ['Any preferred wines, cocktails, or non-alcoholic pairings for your evenings?', ['Sommelier wine pairing', 'Champagne / crisp whites', 'Craft cocktails', 'Non-alcoholic / herbal infusions']],
+        biz() ? ['What dining mix do you need — client hosting, quiet solo evenings, or both?', ['Private Dining Room / discreet table', 'Client hosting', 'Quiet solo / in-room dining', 'Seamless pre-settled bill']]
+          : ['What cuisine and dining style are you drawn to on this trip?', ['Michelin / fine dining', 'Refined local classics', 'Intimate hidden gem', 'Light & wellness-forward']],
+        ['On the beverage side — any wine, cocktail, or alcohol-free preferences?', ['Sommelier wine pairing', 'Champagne / crisp whites', 'Craft cocktails', 'Zero-proof / sharp focus']],
       ],
       transfers: [
         dep ? [`For your ${dep} flight, should we request a late check-out?`, ['Request late check-out', 'Standard check-out + lounge', 'Not needed']]
@@ -437,7 +442,7 @@ export function openWellness(presetClient) {
       const rec = lugVehicles();
       return `<div class="wl-sub"><span class="wl-subl">Luggage</span><div class="wq-chips" role="group" aria-label="Luggage">${['Carry-on only', '2–3 large suitcases', '4+ bags / stroller or gear'].map((c) => `<button type="button" class="wq-c sm" data-lug="${esc(c)}" aria-pressed="${S.luggage === c}">${esc(c)}</button>`).join('')}</div>${rec.length ? `<small class="wl-rec">Recommended for luggage comfort: ${esc(rec.join(' or '))}</small>` : ''}</div>`;
     }
-    if (en.id === 'bridge-c2') return `<div class="wl-sub"><span class="wl-subl">Hotel</span><div class="wq-chips" role="group" aria-label="Hotel status">${[['booked', 'Hotel already booked'], ['need', 'Need hotel recommendations']].map(([v, l]) => `<button type="button" class="wq-c sm" data-hotel="${v}" aria-pressed="${S.hotel === v}">${l}</button>`).join('')}</div></div>`;
+    if (en.id === 'bridge-c2') return `<div class="wl-sub"><span class="wl-subl">Hotel</span><div class="wq-chips" role="group" aria-label="Hotel status">${[['booked', 'Hotel already booked'], ['need', 'Need hotel recommendations']].map(([v, l]) => `<button type="button" class="wq-c sm" data-hotel="${v}" aria-pressed="${S.hotel === v}">${l}</button>`).join('')}</div>${S.hotel === 'booked' ? `<input type="text" class="wl-hn" id="wl_hotelname" maxlength="80" autocomplete="off" placeholder="Hotel name or neighbourhood" aria-label="Hotel name or neighbourhood" value="${esc(S.hotelName)}">` : ''}</div>`;
     if (en.id === 'dining-c2') { const st = allergies().filter((x) => !hasCyr(x)); return `<div class="wl-stopbar"><b>Stop-list confirmed ✓</b><span>${st.length ? esc(st.join(', ')) : 'None recorded'}</span></div>`; }
     return '';
   };
@@ -837,8 +842,8 @@ export function openWellness(presetClient) {
     const xc = t.closest('.wl-xc'); if (xc && S.xd) { const d = xc.dataset; if (d.xd) S.xd.drive = +d.xd; if (d.xb) S.xd.buf = +d.xb; if (d.xv) S.xd.veh = d.xv; if (d.xm) S.xd.mode = d.xm; return paintFlow(); }
     const ans = t.closest('[data-ans]'); if (ans) return toggleChip(ans.dataset.id, ans.dataset.ans);
     const lug = t.closest('[data-lug]'); if (lug) { S.luggage = S.luggage === lug.dataset.lug ? '' : lug.dataset.lug; paintQs(); paintFlow(); return; }
-    const hot = t.closest('[data-hotel]'); if (hot) { S.hotel = S.hotel === hot.dataset.hotel ? '' : hot.dataset.hotel; paintQs(); paintFlow(); return; }
-    const occ = t.closest('[data-occ]'); if (occ) { S.occasion = occ.dataset.occ; f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion))); paintFlow(); return; }
+    const hot = t.closest('[data-hotel]'); if (hot) { S.hotel = S.hotel === hot.dataset.hotel ? '' : hot.dataset.hotel; paintQs(); paintFlow(); if (S.hotel === 'booked') $('#wl_hotelname')?.focus(); return; }
+    const occ = t.closest('[data-occ]'); if (occ) { S.occasion = occ.dataset.occ; paintQs(); f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion))); paintFlow(); return; }
     const sv = t.closest('[data-sv]'); if (sv) return answer(sv.dataset.sv, f.querySelector(`#wl-capt .wq-input[data-id="${CSS.escape(sv.dataset.sv)}"]`)?.value || '');
     const ed = t.closest('[data-edit]'); if (ed) { S.edit = ed.dataset.edit; paintQs(); f.querySelector('#wl-capt .wq-input')?.focus(); return; }
     const rq = t.closest('[data-refresh-q3]'); if (rq) return fetchQ3(rq.dataset.refreshQ3, true);
@@ -854,6 +859,7 @@ export function openWellness(presetClient) {
   });
   f.addEventListener('input', (e) => {
     const id = e.target.id;
+    if (id === 'wl_hotelname') { S.hotelName = e.target.value; paintFlow(); return; }
     if (id === 'wl_goal' || id === 'wl_dest' || id === 'wl_notes' || id === 'wl_ages') { paintFlow(); trig(id === 'wl_notes' ? 'New spontaneous call notes' : id === 'wl_ages' ? 'Kids ages changed' : id === 'wl_goal' ? 'Goal changed' : 'Destination changed'); schedule(); }
   });
   f.addEventListener('change', (e) => {

@@ -4000,3 +4000,5 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .wl-xs { min-height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: #2C2520; color: #FCFBF9; font: inherit; font-size: 13px; cursor: pointer; }
 .wl-xc:focus-visible, .wl-xb:focus-visible, .wl-xs:focus-visible { outline: 2px solid var(--tp-acc); outline-offset: 2px; }
 @media (max-width: 767px) { .wl-xc, .wl-xb, .wl-xs { min-height: 44px; } .wl-xr > span { width: 100%; } }
+.wl-hn { width: 100%; min-height: 44px; margin-top: 8px; padding: 0 12px; border: 1px solid #E6DFD3; border-radius: 4px; background: #FCFBF9; font: inherit; font-size: 15px; color: var(--tp-ink); }
+.wl-hn:focus-visible { outline: 2px solid var(--tp-acc); outline-offset: 1px; }
