@@ -4002,3 +4002,10 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 @media (max-width: 767px) { .wl-xc, .wl-xb, .wl-xs { min-height: 44px; } .wl-xr > span { width: 100%; } }
 .wl-hn { width: 100%; min-height: 44px; margin-top: 8px; padding: 0 12px; border: 1px solid #E6DFD3; border-radius: 4px; background: #FCFBF9; font: inherit; font-size: 15px; color: var(--tp-ink); }
 .wl-hn:focus-visible { outline: 2px solid var(--tp-acc); outline-offset: 1px; }
+.wl-day li.k-slot { display: block; }
+.wl-slot { width: 100%; display: grid; gap: 2px; padding: 8px 12px; text-align: left; border: 1px dashed #CFC5B5; border-radius: 4px; background: #FCFBF9; color: var(--tp-ink); font: inherit; cursor: pointer; transition: background .16s, border-color .16s; }
+.wl-slot:hover { background: #F6F3EE; border-color: #8A7B66; }
+.wl-slot:focus-visible { outline: 2px solid var(--tp-acc); outline-offset: 2px; }
+.wl-slt { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.wl-slot small { font-size: 11.5px; color: var(--tp-mut); }
+@media (max-width: 767px) { .wl-slot { min-height: 44px; } }

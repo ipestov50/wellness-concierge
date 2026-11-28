@@ -36,7 +36,7 @@ export default async function handler(req, res) {
     const SLOT = { ...FOCUS, bridge: 'Morning bridge: a pre-check-in experience from the arrival time until about 15:00', touch: 'Service touch: a proactive in-suite, chauffeur or arrival VIP detail' };
     const ctx = {
       destination: t.destination, tripDates: tripDates(t), arrivalTime: t.arrivalTime || null, departureTime: t.departureTime || null, earlyCheckInConfirmed: t.earlyCheckIn, preCheckInBridgeNeeded: bridge,
-      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
+      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, benchmarkRestaurants: t.favoriteRestaurants || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverRecommend: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes, signalsFromNotes: b.signals && typeof b.signals === 'object' ? cleanSignals(b.signals) : null, capturedAnswers: answers, alreadySuggestedNeverRepeat: exclude,
     };
     const out = await askJSON(gfetch, auth, [FLASH, LITE],
@@ -49,6 +49,7 @@ ${bridge ? '- "bridge": a pre-check-in morning experience from the arrival time 
 `}Rules:
 ${t.hotelStatus === 'need' ? '- The guest still needs a hotel: include ONE "touch" idea that is a real hotel recommendation in the destination matching the goal (put "hotel" in its title).\n' : ''}${t.hotelName ? `- The guest stays at ${t.hotelName}: judge distances and neighbourhoods from there and prefer places within a short chauffeur drive.\n` : ''}${t.occasion ? `- The occasion is ${t.occasion}: let the service touch celebrate it discreetly.\n` : ''}- Real places only, in or very near the destination, and only if you are confident they exist; otherwise leave venueName null and describe the exact type of place. Never invent venues.
 - Strictly respect stopListNeverRecommend (guest and family allergies, diet, health) and everything in capturedAnswers and spontaneousCallNotes (weather, repeat visit: choose insider gems then, favourite music and dishes).
+- TASTE BENCHMARK: if ctx.benchmarkRestaurants is set, or spontaneousCallNotes mention favourite venues (for example Zuma, Nobu, LPM, Cipriani, Aman), calibrate every dining recommendation to that exact culinary DNA, lighting, crowd energy and service style, found in ${t.destination}. Still never invent venues.
 - Keep it spacious and on-goal: no tourist clutter, no generic hotel clichés.
 - Every "why" is one concrete sentence tied to this guest's own words, party or answers.
 - "about" and "pitch" are read aloud by the concierge on a live phone call, so write them the way a warm person talks: short sentences, everyday words, no marketing adjectives, no jargon, no lists, no dashes or brackets, easy to say in one breath.

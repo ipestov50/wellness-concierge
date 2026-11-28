@@ -15,6 +15,8 @@ const TAGS = ['Deep Rest', 'Slow Living', 'Detox', 'Active Recovery', 'Culinary'
 // city rhythm first, then the spa (never clashing with early-arrival choices); every stage carries the earlier answers forward
 const STAGES = [{ key: 'bridge', label: 'Arrival & First Hours', short: 'Arrival' }, { key: 'culture', label: 'City & Cultural Discovery', short: 'City' }, { key: 'wellness', label: 'Body, Spa & Recovery', short: 'Spa' }, { key: 'dining', label: 'Dining & Stop-List', short: 'Dining' }, { key: 'transfers', label: 'Departure & Seamless Exit', short: 'Departure' }];
 const DEBOUNCE = 550;
+// Business + Rest: three open windows, each with a suggested booking time (leaves room for a 25 min transfer buffer)
+const WINDOWS = [{ chip: 'Morning (08:30 – 11:30)', name: 'Morning', from: '08:30', to: '11:30', at: '09:30' }, { chip: 'Midday / Lunch (12:30 – 15:00)', name: 'Midday / Lunch', from: '12:30', to: '15:00', at: '13:00' }, { chip: 'Evening / Dinner (19:00 – 22:30)', name: 'Evening / Dinner', from: '19:00', to: '22:30', at: '19:30' }];
 const GEN_LABEL = '✦ Generate';
 // Gamma Generate API is switched off for now: decks built on gamma.app itself look better. Flip to true to bring back ✦ Generate Presentation.
 const GAMMA_API = false;
@@ -61,7 +63,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
-  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -300,7 +302,7 @@ export function openWellness(presetClient) {
   const xferLine = (key, time) => { const x = S.xfer.get(key); return x && time && /^\d\d:\d\d$/.test(time) ? `${pickupAt(time, x)} Pickup · ${x.veh} (${x.drive} min drive + ${x.buf} min buffer · ${x.mode})` : ''; };
   const xferAnswers = () => [...buildPlan(true)].map(([k, it]) => ({ k, it, line: xferLine(k, it.time) })).filter((x) => x.line).map((x) => ({ question: `Timed pickup for ${x.it.title} (${x.it.date} ${x.it.time})`, answer: x.line }));
   const xferHtml = (key, time, role) => {
-    if (!/^\d\d:\d\d$/.test(time || '') || role === 'arrival' || role === 'depart' || role === 'transfer' || role === 'checkin' || role === 'bridge') return '';
+    if (!/^\d\d:\d\d$/.test(time || '') || role === 'slot' || role === 'arrival' || role === 'depart' || role === 'transfer' || role === 'checkin' || role === 'bridge') return '';
     const saved = S.xfer.get(key), open = S.xo === key, d = S.xd, k = esc(key);
     const chip = (attr, val, label, on) => `<button type="button" class="wl-xc" ${attr}="${esc(val)}" data-xk="${k}" aria-pressed="${on}">${esc(label)}</button>`;
     const line = saved ? `<div class="wl-xl">↳ ${esc(xferLine(key, time))}</div>` : '';
@@ -308,6 +310,7 @@ export function openWellness(presetClient) {
     const ed = open && d ? `<div class="wl-xe"><div class="wl-xr"><span>Drive</span>${DRIVES.map((v) => chip('data-xd', v, `${v}m`, d.drive === v)).join('')}</div><div class="wl-xr"><span>Buffer</span>${BUFS.map((v) => chip('data-xb', v, `+${v}m`, d.buf === v)).join('')}</div><div class="wl-xr"><span>Vehicle</span>${[...new Set([d.veh, 'Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV'])].map((v) => chip('data-xv', v, v, d.veh === v)).join('')}</div><div class="wl-xr"><span>Mode</span>${XMODES.map((v) => chip('data-xm', v, v === 'Chauffeur waits' ? 'Chauffeur waits / Return' : v, d.mode === v)).join('')}</div><div class="wl-xp" aria-live="polite">Pickup at ${esc(pickupAt(time, d))} (${d.drive}m drive + ${d.buf}m buffer)</div><div class="wl-xr"><button type="button" class="wl-xs" data-xs="${k}">Save transfer</button><button type="button" class="wl-xb" data-xcancel="1">Cancel</button></div></div>` : '';
     return `${line}${acts}${ed}`;
   };
+  const openWindows = () => { const en = entries('culture').find((e) => e.id === 'culture-c1'); if (!biz() || !en) return []; const sel = selOf(en); return WINDOWS.filter((w) => sel.includes(w.chip)); };
   const flowItems = () => {
     const ds = tripDays(), rows = [], plan = [...buildPlan(true)].map(([key, v]) => ({ ...v, key }));
     ds.forEach((d, i) => {
@@ -319,6 +322,11 @@ export function openWellness(presetClient) {
         else if (arrT()) it.push([early() ? arrT() : fmtT(Math.max(mins(arrT()), 15 * 60)), early() ? 'Early check-in' : 'Check-in', 'fixed', 'checkin']);
       }
       for (const p of plan.filter((x) => x.date === d.date)) it.push([p.time, p.title + (p.venueName ? ` · ${p.venueName}` : ''), p.kind === 'included' ? 'inc' : 'anchor', p.role, p.key]);
+      for (const w of openWindows()) {
+        if ((first && arrT() && mins(arrT()) >= mins(w.to)) || (last && depT() && mins(depT()) - 180 <= mins(w.from))) continue; // window is not available on a travel day
+        if (plan.some((x) => x.date === d.date && x.time && mins(x.time) >= mins(w.from) && mins(x.time) <= mins(w.to))) continue; // already filled: the placeholder clears itself
+        it.push([w.at, `Open Window · ${w.name} (${w.from} – ${w.to})`, 'slot', 'slot', `${d.date}|${w.at}`]);
+      }
       if (last && depT()) { it.push([fmtT(mins(depT()) - 180), 'Airport transfer', 'fixed', 'transfer']); it.push([depT(), 'Departure', 'fixed', 'depart']); }
       else if (last) it.push(['—', 'Departure · time to confirm', 'fixed', 'depart']);
       it.sort((a, c) => String(a[0]).localeCompare(String(c[0])));
@@ -332,7 +340,7 @@ export function openWellness(presetClient) {
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
     const notes2 = buildTripFlowNotes();
-    box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
+    box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
     ec.classList.toggle('need', need); ec.classList.toggle('on', early());
     $('#wl-ect').textContent = early() ? 'Early check-in confirmed · straight to the suite' : need ? `Lands ${arrT()} · pre-check-in bridge until 15:00` : 'Standard check-in 15:00–16:00';
@@ -371,7 +379,7 @@ export function openWellness(presetClient) {
   const biz = () => S.occasion === 'Business + Rest';
   const payload = () => ({
     client_id: clientId(), guestName: val('wl_guest'), destination: val('wl_dest'), durationDays: days(), dateRange: { from: arrival(), to: departure() },
-    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, hotelName: hotelFull(), luggage: S.luggage,
+    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, hotelName: hotelFull(), favoriteRestaurants: S.favRest.trim().slice(0, 160), luggage: S.luggage,
     allergies: allergies(), currentNotes: val('wl_notes'), liveNotes: val('wl_notes'), fixedAnchors: S.anchors,
   });
   // Q1 and Q2 of every stage are fixed and local: 0 ms, never replaced by a network response
@@ -397,7 +405,7 @@ export function openWellness(presetClient) {
           : ['Would you like to head straight to the hotel to unwind, or stop first?', ['Straight to hotel', 'Light café stop', 'Direct to dinner']],
       ],
       culture: biz() ? [
-        ['Where are your main open windows around meetings?', ['Early mornings (before 09:00)', 'Midday 1–2h breaks', 'Evenings after 19:00', 'Final day half-day']],
+        ['Where are your main open windows around meetings?', WINDOWS.map((w) => w.chip)],
         ['Between meetings, what would make your day effortless?', ['Executive lounge / quiet workspace', 'Chauffeur on standby', 'Short 45-min walk / reset', 'Private shopping / gift sourcing', 'Pure rest — no sightseeing']],
       ] : [
         ['How many curated experiences per day feel ideal for your energy?', ['1 unhurried highlight/day', '2 balanced/day', 'Flexible & spontaneous']],
@@ -408,9 +416,9 @@ export function openWellness(presetClient) {
         ['Any specific areas of tension, injuries, or sensitivities the therapist should know about?', ['Neck & shoulders', 'Lower back', 'Jet-lag / legs & feet', 'No injuries — full-body reset', 'Sensitive skin / pregnancy / medical note', ...(kids ? ['Kids’ care during treatments'] : [])]],
       ],
       dining: [
-        biz() ? ['What dining mix do you need — client hosting, quiet solo evenings, or both?', ['Private Dining Room / discreet table', 'Client hosting', 'Quiet solo / in-room dining', 'Seamless pre-settled bill']]
-          : ['What cuisine and dining style are you drawn to on this trip?', ['Michelin / fine dining', 'Refined local classics', 'Intimate hidden gem', 'Light & wellness-forward']],
-        ['On the beverage side — any wine, cocktail, or alcohol-free preferences?', ['Sommelier wine pairing', 'Champagne / crisp whites', 'Craft cocktails', 'Zero-proof / sharp focus']],
+        biz() ? ['What dining format do you need — client hosting, quiet solo evenings, or both?', ['Private Dining Room / discreet table', 'High-energy client hosting (Zuma vibe)', 'Quiet solo / in-room dining', 'Seamless pre-settled bill']]
+          : ['What restaurant atmosphere and format suits you best on this trip?', ['High-energy luxury (Zuma / Nobu vibe)', 'Michelin / fine dining', 'Intimate hidden gem', 'Refined local classics', 'Light & wellness-forward']],
+        ['What cuisines or culinary styles are you most drawn to right now?', ['Contemporary Japanese / Asian', 'Mediterranean / fresh seafood', 'Modern European / French', 'Prime grill / steakhouse', 'Plant-forward / clean wellness']],
       ],
       transfers: [
         dep ? [`For your ${dep} flight, should we request a late check-out?`, ['Request late check-out', 'Standard check-out + lounge', 'Not needed']]
@@ -443,7 +451,7 @@ export function openWellness(presetClient) {
       return `<div class="wl-sub"><span class="wl-subl">Luggage</span><div class="wq-chips" role="group" aria-label="Luggage">${['Carry-on only', '2–3 large suitcases', '4+ bags / stroller or gear'].map((c) => `<button type="button" class="wq-c sm" data-lug="${esc(c)}" aria-pressed="${S.luggage === c}">${esc(c)}</button>`).join('')}</div>${rec.length ? `<small class="wl-rec">Recommended for luggage comfort: ${esc(rec.join(' or '))}</small>` : ''}</div>`;
     }
     if (en.id === 'bridge-c2') return `<div class="wl-sub"><span class="wl-subl">Hotel</span><div class="wq-chips" role="group" aria-label="Hotel status">${[['booked', 'Hotel already booked'], ['need', 'Need hotel recommendations']].map(([v, l]) => `<button type="button" class="wq-c sm" data-hotel="${v}" aria-pressed="${S.hotel === v}">${l}</button>`).join('')}</div>${S.hotel === 'booked' ? `<input type="text" class="wl-hn" id="wl_hotelname" maxlength="80" autocomplete="off" placeholder="Hotel name or neighbourhood" aria-label="Hotel name or neighbourhood" value="${esc(S.hotelName)}">` : ''}</div>`;
-    if (en.id === 'dining-c2') { const st = allergies().filter((x) => !hasCyr(x)); return `<div class="wl-stopbar"><b>Stop-list confirmed ✓</b><span>${st.length ? esc(st.join(', ')) : 'None recorded'}</span></div>`; }
+    if (en.id === 'dining-c2') { const st = allergies().filter((x) => !hasCyr(x)); return `<div class="wl-stopbar"><b>Stop-list confirmed ✓</b><span>${st.length ? esc(st.join(', ')) : 'None recorded'}</span></div><input type="text" class="wl-hn" id="wl_favrest" maxlength="160" autocomplete="off" placeholder="e.g. Zuma, LPM, Cipriani — calibrates vibe &amp; Curate" aria-label="Favorite benchmark restaurants (optional)" value="${esc(S.favRest)}"><small class="wl-rec">Favorite benchmark restaurants (optional)</small>`; }
     return '';
   };
   const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [];
@@ -501,7 +509,7 @@ export function openWellness(presetClient) {
     en.sel = selOf(en); en.note = noteOf(en);
     if (en.sel.includes(chip)) en.sel = en.sel.filter((c) => c !== chip);
     else en.sel = EXCLUSIVE.test(chip) ? [chip] : [...en.sel.filter((c) => !EXCLUSIVE.test(c)), chip];
-    compose(en); afterAnswer(x, en);
+    compose(en); afterAnswer(x, en); if (id === 'culture-c1') paintFlow();
   };
   const saveNote = (id, text) => { const [x, en] = find(id); if (!en) return; en.sel = selOf(en); en.note = String(text || '').trim().slice(0, 200); compose(en); afterAnswer(x, en); };
   // editing in the Captured shelf replaces the whole answer text
@@ -835,6 +843,7 @@ export function openWellness(presetClient) {
       return;
     }
     if (t.closest('#wl-go-gen')) return generate();
+    const sl = t.closest('[data-slot]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
     const xo = t.closest('[data-xo]'); if (xo) { const key = xo.dataset.xo, it = buildPlan(true).get(key); S.xo = key; S.xd = { ...(S.xfer.get(key) || { drive: it ? driveFrom(it) : 15, buf: 10, veh: defVehicle(), mode: 'Drop-off' }) }; return paintFlow(); }
     const xx = t.closest('[data-xx]'); if (xx) { S.xfer.delete(xx.dataset.xx); S.xo = null; return paintFlow(); }
     if (t.closest('[data-xcancel]')) { S.xo = null; return paintFlow(); }
@@ -859,6 +868,7 @@ export function openWellness(presetClient) {
   });
   f.addEventListener('input', (e) => {
     const id = e.target.id;
+    if (id === 'wl_favrest') { S.favRest = e.target.value; return; }
     if (id === 'wl_hotelname') { S.hotelName = e.target.value; paintFlow(); return; }
     if (id === 'wl_goal' || id === 'wl_dest' || id === 'wl_notes' || id === 'wl_ages') { paintFlow(); trig(id === 'wl_notes' ? 'New spontaneous call notes' : id === 'wl_ages' ? 'Kids ages changed' : id === 'wl_goal' ? 'Goal changed' : 'Destination changed'); schedule(); }
   });

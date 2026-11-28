@@ -10,7 +10,7 @@ export const STAGES = [
   { key: 'bridge', label: 'Arrival & First Hours', plan: 'Probe the special occasion and the in-suite welcome amenities (still or sparkling water, herbal infusions, Champagne, flowers, a child welcome treat when party.kids > 0), building on the transfer and first-hours answers.' },
   { key: 'culture', label: 'City & Cultural Discovery', plan: 'Tailor to the destination plus the pace (Q1) and the draw (Q2) answers and any Stage 1 occasion: for example private after-hours gallery access versus a neighbourhood design walk. An indoor pivot if rain or cold is noted.' },
   { key: 'wellness', label: 'Body, Spa & Recovery', plan: 'Sensory and safety nuance: aroma or scent sensitivities, pressure preference, a private couple\'s suite, or an injury and contraindication check. Respect the Stage 1 thermal-lounge choice and the Stage 2 walking intensity.' },
-  { key: 'dining', label: 'Dining & Stop-List', plan: 'Culinary nuance carrying the occasion, neighbourhood and wellness vibe from earlier stages: seating privacy, tasting menu versus a la carte, or a neighbourhood pairing. Respect the stop-list.' },
+  { key: 'dining', label: 'Dining & Stop-List', plan: 'Dining personalisation only (no spa, massage or music): seating such as chef\'s counter, terrace or corner booth, wine versus zero-proof pairing, tasting menu versus a la carte, pacing and timing, calibrated to the guest\'s format, cuisine and benchmark restaurants. Respect the stop-list.' },
   { key: 'transfers', label: 'Departure & Seamless Exit', plan: 'The final departure-day touch: in-suite breakfast, gourmet gifts or souvenirs to pack, or luggage assistance. If departureTime is empty, do not assume a flight time.' },
 ];
 const KEYS = STAGES.map((s) => s.key);
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
       stage: { key: stage.key, title: stage.label, deepDivePlan: stage.plan },
       destination: t.destination, nights: t.durationDays ? t.durationDays - 1 : null, tripDates: tripDates(t),
       arrivalTime: t.arrivalTime || null, departureTime: t.departureTime || null, earlyCheckInConfirmed: t.earlyCheckIn, preCheckInBridgeNeeded: bridgeNeeded(t),
-      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
+      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, benchmarkRestaurants: t.favoriteRestaurants || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverMention: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes,
       stageQ1Answer: q1, stageQ2Answer: q2, priorStagesCaptured: prior,
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
@@ -68,6 +68,7 @@ Rules:
 - If ctx.occasion is set (birthday, anniversary, business + rest, family milestone) let it shape the question; if hotelStatus is "need", accommodation is still open, so keep it in mind for the welcome stage.
 - If ctx.hotelName is set, the guest stays there (already city-anchored): use its real neighbourhood for distances and walking times; never invent facts about the hotel.
 - If ctx.occasion is "Business + Rest" and the stage is City & Cultural Discovery or Dining, keep the question about practical executive logistics (executive lounge access, quiet call spaces, seamless transitions, discreet tables, pre-settled bills), not sightseeing.
+- If the stage is Dining & Stop-List, the question is about DINING personalisation only: seating (chef's counter, terrace, corner booth), wine versus zero-proof pairing, pacing and timing, or the level of buzz, built on Q1, Q2 and ctx.benchmarkRestaurants when set. NEVER mention spa, massage, treatments, scents, aromatherapy or ambient music in a Dining question.
 - If the stage is Body, Spa & Recovery, the question MUST be sensory personalisation tailored to the Q1 and Q2 answers: preferred aromatherapy scent (eucalyptus, lavender or unscented), massage pressure level, therapist gender preference, or ambient music and temperature. Never re-ask modality, areas of tension or timing.
 - Use the real details: destination geography and season, arrivalTime and departureTime (either may be null: never assume a time), party, the goal in the guest's words, fixed anchors and spontaneousCallNotes (any language).
 - Never ask what thisStageAnswersSoFar, otherStageAnswers, guestProfile or the notes already tell you.
