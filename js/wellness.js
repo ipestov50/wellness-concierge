@@ -111,7 +111,7 @@ export function openWellness(presetClient) {
       <div class="wl-rpane" id="rp-cur" role="tabpanel" aria-labelledby="rt-cur" hidden>
         <section class="wl-cur" id="wl-cur" aria-label="Curated suggestions"></section>
       </div>
-      <div class="wl-build"><button type="button" class="wl-go gen" id="wl-go-gen">✦ Generate</button></div>
+      <div class="wl-build"><button type="button" class="wl-go gen" id="wl-go-gen">✦ Generate</button><button type="button" class="wl-xb wl-rd" data-reset-draft>Reset draft</button></div>
     </div>
   </div></div>`;
   const m = openModal({ title: T.title, saveLabel: 'Close', body, cls: 'tp cl wl', onSave: async () => {} });
@@ -339,6 +339,7 @@ export function openWellness(presetClient) {
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
+    saveDraft();
     const notes2 = buildTripFlowNotes();
     box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
@@ -844,6 +845,7 @@ export function openWellness(presetClient) {
     }
     if (t.closest('#wl-go-gen')) return generate();
     const sl = t.closest('[data-slot]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
+    if (t.closest('[data-reset-draft]')) return resetDraft();
     const xo = t.closest('[data-xo]'); if (xo) { const key = xo.dataset.xo, it = buildPlan(true).get(key); S.xo = key; S.xd = { ...(S.xfer.get(key) || { drive: it ? driveFrom(it) : 15, buf: 10, veh: defVehicle(), mode: 'Drop-off' }) }; return paintFlow(); }
     const xx = t.closest('[data-xx]'); if (xx) { S.xfer.delete(xx.dataset.xx); S.xo = null; return paintFlow(); }
     if (t.closest('[data-xcancel]')) { S.xo = null; return paintFlow(); }
@@ -894,8 +896,36 @@ export function openWellness(presetClient) {
     if (e.key === 'Enter' && e.target.classList?.contains('wq-input')) { e.preventDefault(); if (e.target.hasAttribute('data-note-in')) saveNote(e.target.dataset.id, e.target.value); else answer(e.target.dataset.id, e.target.value); }
     else if (e.key === 'Enter' && (e.target.id === 'wl-ca' || e.target.id === 'wl-cq')) { e.preventDefault(); saveOwn(); }
     else if (e.key === 'Enter' && (e.target.id === 'wl_a_act' || e.target.id === 'f-wl_a_time')) { e.preventDefault(); addAnchor(); }
-    else if (e.key === 'Enter' && (e.target.id === 'wl_dest' || e.target.id === 'wl_goal' || e.target.id === 'wl_ages')) e.preventDefault();
+    else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox' && e.target.type !== 'submit') { e.preventDefault(); e.stopPropagation(); } // Enter in any other field never submits (= closes) the cockpit
   });
+  f.addEventListener('submit', (e) => { if (!e.submitter || e.submitter.id !== 'ok') { e.preventDefault(); e.stopImmediatePropagation(); } }, true); // only the Close button may submit
+
+  // ---------- draft autosave: nothing is lost on an accidental close or refresh ----------
+  const FIELDS = ['wl_client', 'wl_guest', 'wl_dest', 'wl_from', 'wl_to', 'wl_goal', 'wl_notes', 'wl_ages', 'wl_arr_time', 'wl_dep_time'];
+  const dKey = () => `wl_draft_${clientId() || val('wl_guest').toLowerCase() || 'active'}`;
+  const snapshot = () => ({ v: 1, at: Date.now(), fields: Object.fromEntries(FIELDS.map((n) => [n, f.elements[n]?.value || ''])), early: early(),
+    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, active: S.active, rtab: S.rtab,
+      steps: Object.fromEntries(Object.entries(S.steps).map(([k, v]) => [k, { state: v.state, qs: v.qs, q3Locked: v.q3Locked }])), xfer: [...S.xfer],
+      cur: { items: S.cur.items, included: [...S.cur.included], day: S.cur.day, time: S.cur.time, tEdited: [...S.cur.tEdited], dismissed: S.cur.dismissed, filter: S.cur.filter } } });
+  let dTimer = 0;
+  const saveDraft = () => { clearTimeout(dTimer); dTimer = setTimeout(() => { try { const k = dKey(); if (!(val('wl_dest') || val('wl_guest') || val('wl_notes') || S.anchors.length)) return; if (S.dk && S.dk !== k) localStorage.removeItem(S.dk); S.dk = k; localStorage.setItem(k, JSON.stringify(snapshot())); } catch { /* storage unavailable: the cockpit still works */ } }, 350); };
+  const loadDraft = () => { try { return JSON.parse(localStorage.getItem(`wl_draft_${presetClient || 'active'}`) || 'null'); } catch { return null; } };
+  const resetDraft = () => { clearTimeout(dTimer); try { localStorage.removeItem(S.dk || dKey()); } catch { /* ignore */ } m.close?.(); setTimeout(() => openWellness(presetClient), 300); };
+  const d0 = loadDraft();
+  if (d0 && d0.v === 1) {
+    try {
+      for (const [n, v] of Object.entries(d0.fields)) { if (f.elements[n] && v) { f.elements[n].value = v; const vis = f.elements[`f-${n}`] || document.getElementById(`f-${n}`); if (vis && vis !== f.elements[n]) vis.value = v; } }
+      f.elements.wl_early.checked = !!d0.early;
+      const r = d0.S; Object.assign(S, { occasion: r.occasion || '', hotel: r.hotel || '', hotelName: r.hotelName || '', favRest: r.favRest || '', luggage: r.luggage || '', anchors: r.anchors || [], tags: new Set(r.tags || []), dur: r.dur || null, adults: r.adults || 1, kids: r.kids || 0, signals: r.signals || null, active: r.active || '', rtab: r.rtab || 'disc', xfer: new Map(r.xfer || []) });
+      for (const [k, v] of Object.entries(r.steps || {})) if (S.steps[k]) Object.assign(S.steps[k], { state: v.state, qs: v.qs || [], q3Locked: !!v.q3Locked });
+      Object.assign(S.cur, { items: r.cur.items || [], included: new Set(r.cur.included), day: r.cur.day || {}, time: r.cur.time || {}, tEdited: new Set(r.cur.tEdited), dismissed: r.cur.dismissed || [], filter: r.cur.filter || 'all' });
+      f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));
+      f.querySelectorAll('[data-tag]').forEach((b) => b.setAttribute('aria-pressed', String(S.tags.has(b.dataset.tag))));
+      S.restored = true;
+    } catch { S.restored = false; }
+  }
+  f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
+  if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); setStatus('idle', 'Waiting for the call brief'); paintQs();
   m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
 }

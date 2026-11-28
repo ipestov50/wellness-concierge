@@ -33,7 +33,7 @@ export function requestCard(r, { showClient = true } = {}) {
     <div class="who"><span class="cat" title="${esc(r.category)}">${CATEGORIES[r.category] || '📌'}</span>${showClient ? esc(clientName(r.client_id)) : esc(r.summary)}${c?.vip && showClient ? ' <span class="vip">★</span>' : ''}</div>
     ${showClient ? `<div class="sum">${esc(r.summary)}</div>` : ''}
     <div class="meta">
-      <span class="pill u-${esc(r.urgency)}">${esc(URGENCY_LABEL[r.urgency] || '')}</span>
+      ${r.urgency && r.urgency !== 'normal' ? `<span class="pill u-${esc(r.urgency)}">${esc(URGENCY_LABEL[r.urgency] || '')}</span>` : ''}
       ${r.deadline ? `<span class="${late ? 'late' : ''}">${late ? 'Просрочено · ' : ''}${esc(fmtDeadline(r.deadline))}</span>` : ''}
       ${r.budget_amount != null ? `<span>${esc(fmtMoney(r.budget_amount, r.currency))}</span>` : ''}
       ${p ? `<span>· ★ ${esc(p.name)}</span>` : ''}${r.venue?.name ? `<span class="card-venue">· 📍 ${esc(r.venue.name)}</span>` : ''}
@@ -45,6 +45,37 @@ export function requestCard(r, { showClient = true } = {}) {
       ${r.needs_approval ? '<span class="flag">одобрение гостя</span>' : ''}</div>` : ''}
     ${(r.checklist?.items || []).length ? `<span class="card-cl"><i style="width:${(r.checklist.items.filter((x) => x.done).length / r.checklist.items.length) * 100}%"></i></span>` : ''}
   </button><button class="card-check${done ? ' on' : ''}" data-complete="${r.id}" type="button" title="${done ? 'Вернуть в работу' : 'Отметить «Сделано»'}" aria-pressed="${done}" aria-label="${done ? 'Вернуть в работу' : 'Сделано'}: ${esc(r.summary)}">${CHECK}</button><button class="card-menu" data-cardmenu="${r.id}" type="button" aria-label="Действия с запросом" aria-haspopup="menu">⋯</button></div>`;
+}
+
+// ---------- пакет поездки: 2+ запроса одного гостя в колонке — одна сворачиваемая карточка ----------
+const collapsedBundles = new Set();
+const pluralPoints = (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'пункт' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'пункта' : 'пунктов'}`;
+const dayLabel = (iso) => new Date(iso).toLocaleDateString('ru-RU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
+const timeLabel = (iso) => { const t = new Date(iso).toLocaleTimeString('ru-RU', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }); return t === '00:00' ? '' : t; };
+// ключ группы: ссылка гостя (share_token = portal_token клиента), иначе клиент, иначе имя
+const bundleKey = (r) => { const c = byId('clients', r.client_id); return c?.portal_token ? `t:${c.portal_token}` : r.client_id ? `c:${r.client_id}` : ''; };
+function bundleRow(r) {
+  const done = isDone(r), closed = isClosed(r.status), late = isLate(r);
+  const when = r.deadline ? `${dayLabel(r.deadline)}${timeLabel(r.deadline) ? ' · ' + timeLabel(r.deadline) : ''} — ` : '';
+  return `<div class="card-wrap brow${done ? ' is-done' : closed ? ' is-closed' : ''}"><button class="card" data-req="${r.id}" type="button"><span class="brow-t${late ? ' late' : ''}">${esc(when)}${esc(r.summary)}${r.venue?.name ? ` · ${esc(r.venue.name)}` : ''}</span>${r.urgency && r.urgency !== 'normal' ? `<span class="pill u-${esc(r.urgency)}">${esc(URGENCY_LABEL[r.urgency] || '')}</span>` : ''}</button><button class="card-check${done ? ' on' : ''}" data-complete="${r.id}" type="button" aria-pressed="${done}" aria-label="${done ? 'Вернуть в работу' : 'Сделано'}: ${esc(r.summary)}">${CHECK}</button><button class="card-menu" data-cardmenu="${r.id}" type="button" aria-label="Действия с запросом" aria-haspopup="menu">⋯</button></div>`;
+}
+function bundleCard(colKey, key, rows) {
+  const c = byId('clients', rows[0].client_id), id = `${colKey}|${key}`, open = !collapsedBundles.has(id);
+  const sorted = [...rows].sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
+  const dated = sorted.filter((r) => r.deadline), span = dated.length ? (dayLabel(dated[0].deadline) === dayLabel(dated.at(-1).deadline) ? dayLabel(dated[0].deadline) : `${dayLabel(dated[0].deadline)} – ${dayLabel(dated.at(-1).deadline)}`) : '';
+  return `<div class="bundle${open ? ' open' : ''}" data-bundle="${esc(id)}"><div class="bundle-h"><button type="button" class="bundle-tg" data-bundle-toggle="${esc(id)}" aria-expanded="${open}"><span class="bundle-ch" aria-hidden="true">${open ? '▾' : '▸'}</span><span class="bundle-n">${esc(c?.name || 'Гость')}${c?.vip ? ' <span class="vip">★</span>' : ''}</span>${span ? `<span class="bundle-d">${esc(span)}</span>` : ''}<span class="bundle-c">${esc(pluralPoints(rows.length))}</span></button>${c?.portal_token ? `<button type="button" class="bundle-ll" data-bundle-link="${esc(c.portal_token)}" title="Скопировать ссылку гостя">🔗 Live Link</button>` : ''}</div>${open ? `<div class="bundle-b">${sorted.map(bundleRow).join('')}</div>` : ''}</div>`;
+}
+function columnCards(colKey, items) {
+  if (!items.length) return '<div class="col-empty">Пока ничего нет</div>';
+  const groups = new Map();
+  for (const r of items) { const k = bundleKey(r); if (k) (groups.get(k) || groups.set(k, []).get(k)).push(r); }
+  const done = new Set();
+  return items.map((r) => {
+    const k = bundleKey(r), g = k && groups.get(k);
+    if (!g || g.length < 2) return requestCard(r);
+    if (done.has(k)) return '';
+    done.add(k); return bundleCard(colKey, k, g);
+  }).join('');
 }
 
 // ---------- меню карточки: изменить, статус, удалить ----------
@@ -102,6 +133,10 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="1
 document.addEventListener('click', (e) => {
   const ck = e.target.closest('[data-complete]');
   if (ck) { e.stopPropagation(); e.preventDefault(); toggleDone(ck.dataset.complete)?.catch?.(() => {}); return; }
+  const bt = e.target.closest('[data-bundle-toggle]');
+  if (bt) { e.stopPropagation(); const id = bt.dataset.bundleToggle; collapsedBundles.has(id) ? collapsedBundles.delete(id) : collapsedBundles.add(id); render(); return; }
+  const bl = e.target.closest('[data-bundle-link]');
+  if (bl) { e.stopPropagation(); e.preventDefault(); const url = `${location.origin}/t/${bl.dataset.bundleLink}`; navigator.clipboard?.writeText(url).then(() => toast('Ссылка гостя скопирована ✓'), () => toast(url)); return; }
   const t = e.target.closest('[data-cardmenu]');
   if (t) { e.stopPropagation(); openCardMenu(t.dataset.cardmenu, t); return; }
   const cm = e.target.closest('[data-colmenu]');
@@ -124,7 +159,7 @@ function boardView(list) {
         <h3><span class="col-name">${esc(c.label)}</span><span class="col-count">${items.length}</span>
           ${c.kind !== 'active' && items.length ? `<button class="col-arc" data-archive-col="${esc(c.key)}" type="button" title="Убрать выполненные с доски в архив — история гостя сохранится">🗄 В архив</button>` : ''}
           <button class="col-menu" data-colmenu="${c.id}" type="button" aria-label="Настроить колонку «${esc(c.label)}»">⋯</button></h3>
-        <div class="col-body">${items.map((r) => requestCard(r)).join('') || '<div class="col-empty">Пока ничего нет</div>'}</div>
+        <div class="col-body">${columnCards(c.key, items)}</div>
       </section>`;
     }).join('')}
     <button class="col-add" id="colAdd" type="button"><span>＋</span>Новая колонка</button></div>

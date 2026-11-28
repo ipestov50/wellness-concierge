@@ -4009,3 +4009,20 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .wl-slt { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
 .wl-slot small { font-size: 11.5px; color: var(--tp-mut); }
 @media (max-width: 767px) { .wl-slot { min-height: 44px; } }
+.wl-rd { flex: none; align-self: center; margin-left: 4px; }
+
+/* ---------- Trip Bundle (доска) ---------- */
+.bundle { margin: 0 0 8px; border: 1px solid var(--line, #E6DFD3); border-radius: 12px; background: var(--card, #fff); overflow: hidden; }
+.bundle-h { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; }
+.bundle-tg { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; padding: 6px 8px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.bundle-ch { flex: none; width: 14px; color: var(--muted); }
+.bundle-n { font-weight: 600; }
+.bundle-d { font-size: 12px; color: var(--muted); }
+.bundle-c { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 14%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bundle-ll { flex: none; min-height: 36px; padding: 0 10px; border: 1px solid var(--line, #E6DFD3); border-radius: 999px; background: none; font: inherit; font-size: 12px; cursor: pointer; color: inherit; }
+.bundle-ll:hover { background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.bundle-tg:focus-visible, .bundle-ll:focus-visible { outline: 2px solid var(--accent, #265D56); outline-offset: 1px; }
+.bundle-b { border-top: 1px solid var(--line, #E6DFD3); padding: 4px; display: grid; gap: 2px; }
+.brow .card { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 64px 6px 8px; border: 0; box-shadow: none; background: transparent; }
+.brow-t { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.brow-t.late { color: var(--late, #C85A48); }
