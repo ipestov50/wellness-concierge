@@ -4173,3 +4173,15 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
   .ov.wl *, .ov.wl *::before, .ov.wl *::after { transition: none !important; animation: none !important; }
   .ov.wl .wl-qs::before, .ov.wl .wl-flowd::before, .ov.wl .wl-cc::before, .ov.wl .wl-qs::after, .ov.wl .wl-flowd::after, .ov.wl .wl-cc::after { display: none; }
 }
+
+/* ---------- Пакет как чек-лист: отмеченные пункты остаются внутри ---------- */
+.bundle-c.prog { background: rgba(31, 94, 84, .1); color: #1F5E54; font-variant-numeric: tabular-nums; }
+.brow.is-done .card { opacity: 1; }
+.brow.is-done .brow-t { text-decoration: line-through; opacity: .55; }
+.brow .card-check.on { color: #fff; }
+.brow .card-check.on svg circle { fill: #1F5E54; stroke: #1F5E54; }
+.brow .card-check.on svg path { stroke: #fff; }
+.brow .card-check.on { cursor: pointer; }
+.brow.pop .card-check.on { animation: brow-pop .34s var(--gl-ease, cubic-bezier(0.22, 1, 0.36, 1)); }
+@keyframes brow-pop { 0% { transform: scale(.9); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .brow.pop .card-check.on { animation: none; } }

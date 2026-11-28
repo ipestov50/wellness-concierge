@@ -54,29 +54,51 @@ const dayLabel = (iso) => new Date(iso).toLocaleDateString('ru-RU', { timeZone: 
 const timeLabel = (iso) => { const t = new Date(iso).toLocaleTimeString('ru-RU', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }); return t === '00:00' ? '' : t; };
 // ключ группы: ссылка гостя (share_token = portal_token клиента), иначе клиент, иначе имя
 const bundleKey = (r) => { const c = byId('clients', r.client_id); return c?.portal_token ? `t:${c.portal_token}` : r.client_id ? `c:${r.client_id}` : ''; };
-function bundleRow(r) {
+let lastToggled = '';
+function bundleRow(r, bcol) {
   const done = isDone(r), closed = isClosed(r.status), late = isLate(r);
   const when = r.deadline ? `${dayLabel(r.deadline)}${timeLabel(r.deadline) ? ' · ' + timeLabel(r.deadline) : ''} — ` : '';
-  return `<div class="card-wrap brow${done ? ' is-done' : closed ? ' is-closed' : ''}"><button class="card" data-req="${r.id}" type="button"><span class="brow-t${late ? ' late' : ''}">${esc(when)}${esc(r.summary)}${r.venue?.name ? ` · ${esc(r.venue.name)}` : ''}</span>${r.urgency && r.urgency !== 'normal' ? `<span class="pill u-${esc(r.urgency)}">${esc(URGENCY_LABEL[r.urgency] || '')}</span>` : ''}</button><button class="card-check${done ? ' on' : ''}" data-complete="${r.id}" type="button" aria-pressed="${done}" aria-label="${done ? 'Вернуть в работу' : 'Сделано'}: ${esc(r.summary)}">${CHECK}</button><button class="card-menu" data-cardmenu="${r.id}" type="button" aria-label="Действия с запросом" aria-haspopup="menu">⋯</button></div>`;
+  return `<div class="card-wrap brow${done ? ' is-done' : closed ? ' is-closed' : ''}${r.id === lastToggled ? ' pop' : ''}"><button class="card" data-req="${r.id}" type="button"><span class="brow-t${late ? ' late' : ''}">${esc(when)}${esc(r.summary)}${r.venue?.name ? ` · ${esc(r.venue.name)}` : ''}</span>${r.urgency && r.urgency !== 'normal' ? `<span class="pill u-${esc(r.urgency)}">${esc(URGENCY_LABEL[r.urgency] || '')}</span>` : ''}</button><button class="card-check${done ? ' on' : ''}" data-complete="${r.id}"${bcol ? ` data-bcol="${esc(bcol)}"` : ''} type="button" title="${done ? 'Вернуть в работу' : 'Отметить «Сделано»'}" aria-pressed="${done}" aria-label="${done ? 'Вернуть в работу' : 'Сделано'}: ${esc(r.summary)}">${CHECK}</button><button class="card-menu" data-cardmenu="${r.id}" type="button" aria-label="Действия с запросом" aria-haspopup="menu">⋯</button></div>`;
 }
-function bundleCard(colKey, key, rows) {
-  const c = byId('clients', rows[0].client_id), id = `${colKey}|${key}`, open = !collapsedBundles.has(id);
+function bundleCard(colKey, key, rows, bcol) {
+  const nDone = rows.filter(isDone).length, c = byId('clients', rows[0].client_id), id = `${colKey}|${key}`, open = !collapsedBundles.has(id);
   const sorted = [...rows].sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
   const dated = sorted.filter((r) => r.deadline), span = dated.length ? (dayLabel(dated[0].deadline) === dayLabel(dated.at(-1).deadline) ? dayLabel(dated[0].deadline) : `${dayLabel(dated[0].deadline)} – ${dayLabel(dated.at(-1).deadline)}`) : '';
-  return `<div class="bundle${open ? ' open' : ''}" data-bundle="${esc(id)}"><div class="bundle-h"><button type="button" class="bundle-tg" data-bundle-toggle="${esc(id)}" aria-expanded="${open}"><span class="bundle-ch" aria-hidden="true">${open ? '▾' : '▸'}</span><span class="bundle-n">${esc(c?.name || 'Гость')}${c?.vip ? ' <span class="vip">★</span>' : ''}</span>${span ? `<span class="bundle-d">${esc(span)}</span>` : ''}<span class="bundle-c">${esc(pluralPoints(rows.length))}</span></button>${c?.portal_token ? `<button type="button" class="bundle-ll" data-bundle-link="${esc(c.portal_token)}" title="Скопировать ссылку гостя">🔗 Live Link</button>` : ''}</div>${open ? `<div class="bundle-b">${sorted.map(bundleRow).join('')}</div>` : ''}</div>`;
+  return `<div class="bundle${open ? ' open' : ''}" data-bundle="${esc(id)}"><div class="bundle-h"><button type="button" class="bundle-tg" data-bundle-toggle="${esc(id)}" aria-expanded="${open}"><span class="bundle-ch" aria-hidden="true">${open ? '▾' : '▸'}</span><span class="bundle-n">${esc(c?.name || 'Гость')}${c?.vip ? ' <span class="vip">★</span>' : ''}</span>${span ? `<span class="bundle-d">${esc(span)}</span>` : ''}<span class="bundle-c${nDone && nDone < rows.length ? ' prog' : ''}">${nDone && nDone < rows.length ? `${nDone} / ${rows.length} выполнено` : esc(pluralPoints(rows.length))}</span></button>${c?.portal_token ? `<button type="button" class="bundle-ll" data-bundle-link="${esc(c.portal_token)}" title="Скопировать ссылку гостя">🔗 Live Link</button>` : ''}</div>${open ? `<div class="bundle-b">${sorted.map((r) => bundleRow(r, bcol)).join('')}</div>` : ''}</div>`;
 }
-function columnCards(colKey, items) {
-  if (!items.length) return '<div class="col-empty">Пока ничего нет</div>';
-  const groups = new Map();
-  for (const r of items) { const k = bundleKey(r); if (k) (groups.get(k) || groups.set(k, []).get(k)).push(r); }
-  const done = new Set();
-  return items.map((r) => {
-    const k = bundleKey(r), g = k && groups.get(k);
-    if (!g || g.length < 2) return requestCard(r);
-    if (done.has(k)) return '';
-    done.add(k); return bundleCard(colKey, k, g);
-  }).join('');
+// Раскладка доски: пакет — единый чек-лист. Пока в нём есть хоть один не выполненный пункт, весь пакет
+// (вместе с уже отмеченными) лежит в рабочей колонке; когда выполнено всё — переезжает в «Выполнено».
+function planBoard(list) {
+  const cols = columns(), order = new Map(cols.map((c, i) => [c.key, i])), plan = new Map(cols.map((c) => [c.key, []]));
+  const colOf = (r) => effectiveStatus(r.status), pos = (rows) => Math.min(...rows.map((r) => r.position ?? 0));
+  const loose = [], groups = new Map();
+  for (const r of list) {
+    const k = bundleKey(r), kind = isDone(r) ? 'done' : isClosed(r.status) ? 'closed' : 'active';
+    if (!k || kind === 'closed') { loose.push(r); continue; }
+    (groups.get(k) || groups.set(k, []).get(k)).push(r);
+  }
+  const put = (col, unit) => (plan.get(col) || plan.get(cols[0]?.key))?.push(unit);
+  for (const [k, rows] of groups) {
+    if (rows.length < 2) { loose.push(...rows); continue; }
+    const active = rows.filter((r) => !isDone(r)), done = rows.filter(isDone);
+    if (!active.length) { // всё выполнено: пакеты по колонкам «Выполнено»
+      const byCol = new Map(); for (const r of done) (byCol.get(colOf(r)) || byCol.set(colOf(r), []).get(colOf(r))).push(r);
+      for (const [c, rs] of byCol) rs.length > 1 ? put(c, { type: 'bundle', key: k, col: c, rows: rs, bcol: '' }) : loose.push(...rs);
+      continue;
+    }
+    const byCol = new Map(); for (const r of active) (byCol.get(colOf(r)) || byCol.set(colOf(r), []).get(colOf(r))).push(r);
+    const home = [...byCol].sort((x, y) => y[1].length - x[1].length || order.get(x[0]) - order.get(y[0]))[0][0];
+    for (const [c, rs] of byCol) {
+      const mine = c === home ? [...rs, ...done] : rs;
+      mine.length > 1 ? put(c, { type: 'bundle', key: k, col: c, rows: mine, bcol: c }) : loose.push(...mine);
+    }
+  }
+  for (const r of loose) put(colOf(r), { type: 'card', col: colOf(r), rows: [r] });
+  for (const u of [...plan.values()].flat()) u.pos = pos(u.rows);
+  for (const arr of plan.values()) arr.sort((a, b) => a.pos - b.pos);
+  return plan;
 }
+const columnCards = (colKey, units) => (units.length ? units.map((u) => (u.type === 'bundle' ? bundleCard(colKey, u.key, u.rows, u.bcol) : requestCard(u.rows[0]))).join('') : '<div class="col-empty">Пока ничего нет</div>');
 
 // ---------- меню карточки: изменить, статус, удалить ----------
 function closeCardMenu() { document.getElementById('cardmenu')?.remove(); document.getElementById('cardmenu-bg')?.remove(); }
@@ -132,7 +154,7 @@ function openCardMenu(id, anchor) {
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.2 12.4l3.2 3.2 6.4-6.6"/></svg>';
 document.addEventListener('click', (e) => {
   const ck = e.target.closest('[data-complete]');
-  if (ck) { e.stopPropagation(); e.preventDefault(); toggleDone(ck.dataset.complete)?.catch?.(() => {}); return; }
+  if (ck) { e.stopPropagation(); e.preventDefault(); const id = ck.dataset.complete; lastToggled = id; setTimeout(() => { lastToggled = ''; }, 600); (ck.dataset.bcol && isDone(byId('requests', id)) ? setStatus(id, ck.dataset.bcol) : toggleDone(id))?.catch?.(() => {}); return; }
   const bt = e.target.closest('[data-bundle-toggle]');
   if (bt) { e.stopPropagation(); const id = bt.dataset.bundleToggle; collapsedBundles.has(id) ? collapsedBundles.delete(id) : collapsedBundles.add(id); render(); return; }
   const bl = e.target.closest('[data-bundle-link]');
@@ -152,14 +174,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCardM
 addEventListener('resize', closeCardMenu);
 
 function boardView(list) {
-  const cols = columns();
+  const cols = columns(), plan = planBoard(list);
   return `<div class="board" id="board">${cols.map((c) => {
-      const items = list.filter((r) => effectiveStatus(r.status) === c.key).sort((a, b) => a.position - b.position);
+      const units = plan.get(c.key) || [], items = units.flatMap((u) => u.rows);
       return `<section class="col${c.kind === 'done' ? ' col-done' : c.kind !== 'active' ? ' archived' : ''}" data-status="${esc(c.key)}">
         <h3><span class="col-name">${esc(c.label)}</span><span class="col-count">${items.length}</span>
           ${c.kind !== 'active' && items.length ? `<button class="col-arc" data-archive-col="${esc(c.key)}" type="button" title="Убрать выполненные с доски в архив — история гостя сохранится">🗄 В архив</button>` : ''}
           <button class="col-menu" data-colmenu="${c.id}" type="button" aria-label="Настроить колонку «${esc(c.label)}»">⋯</button></h3>
-        <div class="col-body">${columnCards(c.key, items)}</div>
+        <div class="col-body">${columnCards(c.key, units)}</div>
       </section>`;
     }).join('')}
     <button class="col-add" id="colAdd" type="button"><span>＋</span>Новая колонка</button></div>
