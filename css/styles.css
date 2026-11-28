@@ -4094,3 +4094,82 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
   .board .card-wrap, .board .bundle, .bundle-ll, .card-check, .card-menu, .popover, .board .col h3 .col-count, .bundle-ll::before { transition: none !important; animation: none !important; transform: none !important; }
   .board .card-wrap::before, .board .bundle::before, .board .card-wrap::after, .board .bundle::after { display: none; }
 }
+
+/* ================= Daylight Frosted Glass + Emerald: Wellness Itinerary ================= */
+.ov.wl {
+  --tp-sheet: #FAF9F6; --tp-well: #F3F1EC; --tp-card: rgba(255, 255, 255, .94); --tp-hair: rgba(31, 41, 38, .08);
+  --tp-acc: #1F5E54; --tp-mut: #6B726E; --tp-ink: #1F2926; --wl-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wl-spot: rgba(31, 94, 84, .08); --wl-grid: rgba(31, 94, 84, .045); --wl-emh: rgba(31, 94, 84, .28);
+}
+.ov.wl .dlg { background: #FAF9F6; }
+.ov.wl .wl-right { background: #F3F1EC; border: 1px solid rgba(31, 41, 38, .06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 24px 40px -32px rgba(255, 255, 255, .9); }
+.ov.wl .f > label, .ov.wl .wl-lrow label, .ov.wl .wl-tl, .ov.wl .wq-cat, .ov.wl .wq-sh { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: #6B726E; }
+.ov.wl .tnum, .ov.wl .wl-dp b, .ov.wl .wl-sp output, .ov.wl .wl-dursum, .ov.wl .wl-range, .ov.wl .tf-pill input, .ov.wl .wl-days .tnum, .ov.wl .wl-chip { font-variant-numeric: tabular-nums; }
+
+/* inputs: затемнённая посадка → белый с одной изумрудной рамкой и аурой */
+.ov.wl input[type=text], .ov.wl select, .ov.wl textarea, .ov.wl .wl-dp, .ov.wl .tf-pill { background-color: #F3F1EC; border: 1px solid rgba(31, 41, 38, .07); transition: background-color .24s var(--wl-ease), border-color .24s var(--wl-ease), box-shadow .24s var(--wl-ease); }
+.ov.wl input[type=text]:focus, .ov.wl select:focus, .ov.wl textarea:focus, .ov.wl .tf-pill:focus-within { background-color: #FFFFFF; border-color: #1F5E54; outline: 0; box-shadow: 0 0 0 3px rgba(31, 94, 84, .12); }
+.ov.wl select:focus-visible, .ov.wl input:focus-visible, .ov.wl textarea:focus-visible { outline: 0; }
+.ov.wl .tf-pill input:focus { box-shadow: none; border: 0; background: transparent; }
+
+/* приподнятые карточки */
+.ov.wl .wl-qs, .ov.wl .wl-flowd, .ov.wl .wl-cc { position: relative; isolation: isolate; border: 1px solid rgba(31, 41, 38, .08); background: linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 80px), rgba(255, 255, 255, .94); box-shadow: inset 0 1px 0 #fff, 0 4px 16px -4px rgba(31, 41, 38, .05); transition: border-color .24s var(--wl-ease), box-shadow .24s var(--wl-ease); }
+.ov.wl .wl-cc.inc { box-shadow: inset 0 0 0 1.5px #1F5E54, 0 4px 16px -4px rgba(31, 94, 84, .12); }
+.ov.wl .wl-flowd { border-radius: 18px; overflow: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .ov.wl .wl-qs:hover, .ov.wl .wl-flowd:hover, .ov.wl .wl-cc:hover { border-color: var(--wl-emh); }
+  .ov.wl .wl-qs::before, .ov.wl .wl-flowd::before, .ov.wl .wl-cc::before, .ov.wl .wl-qs::after, .ov.wl .wl-flowd::after, .ov.wl .wl-cc::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .24s var(--wl-ease); z-index: 0; }
+  .ov.wl .wl-qs::before, .ov.wl .wl-flowd::before, .ov.wl .wl-cc::before { background: radial-gradient(240px circle at var(--x, 50%) var(--y, 50%), var(--wl-spot), transparent 70%); }
+  .ov.wl .wl-qs::after, .ov.wl .wl-flowd::after, .ov.wl .wl-cc::after { background-image: linear-gradient(var(--wl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--wl-grid) 1px, transparent 1px); background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(170px circle at var(--x, 50%) var(--y, 50%), #000, transparent); mask-image: radial-gradient(170px circle at var(--x, 50%) var(--y, 50%), #000, transparent); }
+  .ov.wl .wl-qs:hover::before, .ov.wl .wl-flowd:hover::before, .ov.wl .wl-cc:hover::before, .ov.wl .wl-qs:hover::after, .ov.wl .wl-flowd:hover::after, .ov.wl .wl-cc:hover::after { opacity: 1; }
+}
+
+/* чипы: белые таблетки, выбранные — глубокий изумруд */
+.ov.wl .wl-chip, .ov.wl .wq-c, .ov.wl .wl-tag { background: #fff; box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .08), 0 1px 2px rgba(31, 41, 38, .04); color: #3A4541; transition: transform .2s var(--wl-ease), background .24s var(--wl-ease), color .2s, box-shadow .24s var(--wl-ease); }
+.ov.wl .wl-chip:hover, .ov.wl .wq-c:hover, .ov.wl .wl-tag:hover { background: #fff; color: #1F5E54; box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .3), 0 1px 2px rgba(31, 41, 38, .04); }
+.ov.wl .wl-chip:active, .ov.wl .wq-c:active, .ov.wl .wl-tag:active, .ov.wl .wl-addp:active, .ov.wl .wq-save:active { transform: scale(.97); }
+.ov.wl .wl-chip[aria-pressed="true"], .ov.wl .wl-tag[aria-pressed="true"], .ov.wl .wq-c[aria-pressed="true"], .ov.wl .wq-c.on { background: #1F5E54; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 4px 12px -2px rgba(31, 94, 84, .25); }
+.ov.wl .wl-chip.pop, .ov.wl .wl-tag.pop, .ov.wl .wq-c.pop { animation: wl-chip-pop .34s var(--wl-ease); }
+@keyframes wl-chip-pop { 0% { transform: scale(.96); } 55% { transform: scale(1.03); } 100% { transform: scale(1); } }
+
+/* Adults / Kids */
+.ov.wl .wl-sp { background: #fff; box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .07); }
+.ov.wl .wl-sp button { transition: transform .2s var(--wl-ease), background .2s var(--wl-ease); }
+.ov.wl .wl-sp button:hover:not(:disabled) { background: rgba(31, 94, 84, .1); }
+.ov.wl .wl-sp button:active:not(:disabled) { transform: scale(.9); }
+
+/* сегменты: матовая белая дорожка + изумрудная плашка */
+.ov.wl .wl-rtabs { background: rgba(255, 255, 255, .85); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .06); }
+.ov.wl .wl-rind { background: #1F5E54; box-shadow: 0 4px 12px -4px rgba(31, 94, 84, .4); transition: transform .4s var(--wl-ease); }
+
+/* живой индикатор статуса */
+.ov.wl .wl-sync i { position: relative; background: #B89356; }
+.ov.wl .wl-sync i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; opacity: .5; animation: wl-ping 2.2s var(--wl-ease) infinite; }
+.ov.wl .wl-sync[data-s="ready"] i, .ov.wl .wl-sync[data-s="loading"] i { background: #10B981; }
+.ov.wl .wl-sync[data-s="idle"] i, .ov.wl .wl-sync:not([data-s]) i { background: #A59B91; }
+.ov.wl .wl-sync[data-s="error"] i { background: var(--tp-risk); }
+.ov.wl .wl-sync[data-s="loading"] i { animation: none; }
+@keyframes wl-ping { 0% { transform: scale(1); opacity: .5; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
+
+/* готовность: Destination / Trip dates / Goal */
+.ov.wl .wl-guide li { background: #fff; box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .07); transition: background .24s var(--wl-ease), box-shadow .24s var(--wl-ease), color .24s; }
+.ov.wl .wl-guide li.ok { background: rgba(31, 94, 84, .08); color: #1F5E54; box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .32); animation: wl-chip-pop .34s var(--wl-ease); }
+
+/* ✦ Generate */
+.ov.wl .wl-go.gen { background: #1F5E54; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 8px 20px -8px rgba(31, 94, 84, .5); transition: transform .24s var(--wl-ease), background .24s var(--wl-ease), box-shadow .24s var(--wl-ease); }
+.ov.wl .wl-go.gen:hover:not(:disabled) { background: #17493F; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 12px 26px -10px rgba(31, 94, 84, .6); transform: translateY(-1px); }
+.ov.wl .wl-go.gen:active:not(:disabled) { transform: scale(.97); }
+.ov.wl .wl-build { background: rgba(250, 249, 246, .85); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* Delivery Studio в тех же тонах */
+.ds-card { background: rgba(255, 255, 255, .94); border-color: rgba(31, 41, 38, .08); box-shadow: inset 0 1px 0 #fff, 0 30px 80px -30px rgba(31, 41, 38, .35); }
+.ds-link, .ds-pre, .ds-ta { background: #F3F1EC; border-color: rgba(31, 41, 38, .07); }
+.ds-b.primary { background: #1F5E54; border-color: #1F5E54; }
+.ds-b.primary:hover { background: #17493F; }
+.ds-tabs button[aria-selected="true"] { border-bottom-color: #1F5E54; color: #1F5E54; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ov.wl *, .ov.wl *::before, .ov.wl *::after { transition: none !important; animation: none !important; }
+  .ov.wl .wl-qs::before, .ov.wl .wl-flowd::before, .ov.wl .wl-cc::before, .ov.wl .wl-qs::after, .ov.wl .wl-flowd::after, .ov.wl .wl-cc::after { display: none; }
+}

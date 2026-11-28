@@ -924,6 +924,19 @@ export function openWellness(presetClient) {
       S.restored = true;
     } catch { S.restored = false; }
   }
+  // visual only: emerald cursor spotlight on the right-hand cards (mouse only) and a pop on a chip when it is selected
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let spotRaf = 0;
+  f.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || calm.matches) return;
+    const el = e.target.closest('.wl-qs, .wl-flowd, .wl-cc'); if (!el) return;
+    cancelAnimationFrame(spotRaf);
+    spotRaf = requestAnimationFrame(() => { const r = el.getBoundingClientRect(); el.style.setProperty('--x', `${e.clientX - r.left}px`); el.style.setProperty('--y', `${e.clientY - r.top}px`); });
+  });
+  f.addEventListener('click', (e) => {
+    const b = e.target.closest('.wl-chip, .wl-tag, .wq-c'); if (!b || calm.matches) return;
+    const key = b.textContent; requestAnimationFrame(() => f.querySelectorAll('.wl-chip[aria-pressed="true"], .wl-tag[aria-pressed="true"], .wq-c[aria-pressed="true"]').forEach((x) => { if (x.textContent === key) { x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop'); setTimeout(() => x.classList.remove('pop'), 400); } }));
+  });
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); setStatus('idle', 'Waiting for the call brief'); paintQs();
