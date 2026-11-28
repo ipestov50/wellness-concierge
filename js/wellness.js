@@ -15,6 +15,7 @@ const TAGS = ['Deep Rest', 'Slow Living', 'Detox', 'Active Recovery', 'Culinary'
 // city rhythm first, then the spa (never clashing with early-arrival choices); every stage carries the earlier answers forward
 const STAGES = [{ key: 'bridge', label: 'Arrival & First Hours', short: 'Arrival' }, { key: 'culture', label: 'City & Cultural Discovery', short: 'City' }, { key: 'wellness', label: 'Body, Spa & Recovery', short: 'Spa' }, { key: 'dining', label: 'Dining & Stop-List', short: 'Dining' }, { key: 'transfers', label: 'Departure & Seamless Exit', short: 'Departure' }];
 const DEBOUNCE = 550;
+const GEN_LABEL = '✦ Generate';
 // Gamma Generate API is switched off for now: decks built on gamma.app itself look better. Flip to true to bring back ✦ Generate Presentation.
 const GAMMA_API = false;
 const T = {
@@ -60,7 +61,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
-  const S = { occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -107,10 +108,8 @@ export function openWellness(presetClient) {
       <div class="wl-rpane" id="rp-capt" role="tabpanel" aria-labelledby="rt-capt" hidden><section class="wl-capt" id="wl-capt" aria-label="Captured brief"></section></div>
       <div class="wl-rpane" id="rp-cur" role="tabpanel" aria-labelledby="rt-cur" hidden>
         <section class="wl-cur" id="wl-cur" aria-label="Curated suggestions"></section>
-        <section class="wl-out" id="wl-out" hidden aria-live="polite"></section>
       </div>
-      <div class="wl-livebar" id="wl-livebar" hidden></div>
-      <div class="wl-build"><button type="button" class="wl-go" id="wl-go-gamma">${T.gamma}</button><button type="button" class="wl-go alt" id="wl-go-mail">${T.mail}</button><button type="button" class="wl-go live" id="wl-go-live">${T.live}</button></div>
+      <div class="wl-build"><button type="button" class="wl-go gen" id="wl-go-gen">✦ Generate</button></div>
     </div>
   </div></div>`;
   const m = openModal({ title: T.title, saveLabel: 'Close', body, cls: 'tp cl wl', onSave: async () => {} });
@@ -623,30 +622,76 @@ export function openWellness(presetClient) {
     if (!S.liveUrl && !/live itinerary link/i.test(body)) body = body.replace(/\n*(Warm regards,?)/i, '\n\n$1');
     return `Subject: ${r.emailSubject}\n\n${body}`;
   };
-  const buildOut = async (focus) => {
-    if (!val('wl_dest')) { toast('Add a destination first'); $('#wl_dest').focus(); return false; }
-    if (S.busy) return false;
+  const setBusy = (on, text) => { S.busy = on; const b = $('#wl-go-gen'); b.disabled = on; b.textContent = on ? (text || 'Generating…') : GEN_LABEL; };
+  const buildOut = async () => {
     const approved = [...buildPlan(false).values()].filter((x) => x.kind === 'included').map((x) => ({ kind: x.suggestionKind, title: x.title, venueName: x.venueName, address: x.address, why: x.why, date: x.date, time: x.time }));
     const key = JSON.stringify([payload(), answered().map((q) => q.answer), S.signals, approved]);
-    if (S.out && S.outKey === key) { paintOut(focus); return true; }
-    S.busy = true; f.querySelectorAll('.wl-go').forEach((b) => (b.disabled = true));
-    const labels = ['gamma', 'mail', 'live'].map((k) => { const b = $(`#wl-go-${k}`); const l = b.textContent; if (k === focus || (k === 'live' && focus === 'live')) b.textContent = 'Jarvis is writing…'; return l; });
-    try { S.out = await api('gamma-prompt', { kind: 'gamma', ...payload(), signals: S.signals, approvedSuggestions: approved, answers: answered().map((q) => ({ category: q.category, question: q.text, answer: q.answer })) }, { signal: m.signal }); S.outKey = key; paintFlow(); paintOut(focus); return true; }
+    if (S.out && S.outKey === key) return true;
+    try { S.out = await api('gamma-prompt', { kind: 'gamma', ...payload(), signals: S.signals, approvedSuggestions: approved, answers: answered().map((q) => ({ category: q.category, question: q.text, answer: q.answer })) }, { signal: m.signal }); S.outKey = key; S.studio.edited = false; paintFlow(); return true; }
     catch (e) { if (e.name !== 'AbortError') toast(e.message === 'rate_limited' ? 'Gemini limit — try again shortly' : 'Could not build it — please retry', 'err'); return false; }
-    finally { S.busy = false; f.querySelectorAll('.wl-go').forEach((b) => (b.disabled = false)); ['gamma', 'mail', 'live'].forEach((k, i) => { $(`#wl-go-${k}`).textContent = labels[i]; }); }
   };
-  const paintOut = (focus) => {
-    const o = $('#wl-out'), r = S.out; if (!r) { o.hidden = true; return; }
-    if (focus === 'mail') S.outTab = 'mail'; else if (focus === 'gamma') S.outTab = 'prompt';
-    o.hidden = false;
-    const mail = S.outTab === 'mail';
-    o.innerHTML = `<div class="wl-oh"><h3>${T.outTitle}</h3>${(r.warnings || []).length ? `<p class="wl-warn">⚠ Please review manually: ${esc(r.warnings.join('; '))}</p>` : ''}</div>
-      <div class="wl-vt" role="tablist" aria-label="Output"><button type="button" role="tab" data-otab="prompt" aria-selected="${!mail}">Gamma Master Prompt</button><button type="button" role="tab" data-otab="mail" aria-selected="${mail}">Guest Email</button></div>
-      <pre class="wl-pre" id="wl-pre" tabindex="0"></pre>
-      <div class="wl-oa">${mail ? `<button type="button" class="wl-pill solid" data-copy="mail">${T.copyM}</button>` : !GAMMA_API ? `<button type="button" class="wl-pill solid" data-copy="prompt">${T.copyP}</button><a class="wl-pill" href="https://gamma.app" target="_blank" rel="noopener noreferrer">${T.open}</a>` : `<button type="button" class="wl-pill solid" data-deck${S.deck.status === 'pending' ? ' disabled' : ''}>${S.deck.status === 'pending' ? 'Gamma is designing…' : S.deck.url && S.deck.key === r.gammaPrompt ? '↻ Regenerate Presentation' : '✦ Generate Presentation'}</button><button type="button" class="wl-pill" data-copy="prompt">${T.copyP}</button>`}</div>
-      ${mail || !GAMMA_API ? '' : `<div class="wl-deck" id="wl-deck" role="status" aria-live="polite">${deckHtml()}</div>`}`;
-    o.querySelector('#wl-pre').textContent = mail ? emailText() : r.gammaPrompt;
-    if (focus && focus !== 'live') { showTab('cur'); o.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+
+  // ---------- ✦ Delivery Studio: one blurred modal with the live link, the Gamma prompt and the guest email ----------
+  const studioEl = () => document.getElementById('ds-ov');
+  const flash = (btn, label) => { const was = btn.dataset.label || btn.textContent; btn.dataset.label = was; btn.textContent = '✓ Copied'; btn.classList.add('done'); setTimeout(() => { btn.textContent = was; btn.classList.remove('done'); }, 1800); };
+  const copyText = async (text) => { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } };
+  const paintStudio = () => {
+    const el = studioEl(); if (!el) return;
+    const st = S.studio, r = S.out;
+    const linkBox = el.querySelector('#ds-link');
+    linkBox.innerHTML = S.liveUrl ? `<span class="ds-lk"><i aria-hidden="true">🔗</i><code id="ds-url"></code></span><button type="button" class="ds-b primary" data-ds="link">🔗 Copy Link</button><a class="ds-b" href="${esc(S.liveUrl)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`
+      : st.loading ? '<span class="ds-sk" aria-live="polite">Creating your live itinerary…</span>' : `<span class="ds-err">The live link could not be created.</span><button type="button" class="ds-b" data-ds="retry">Try again</button>`;
+    const u = linkBox.querySelector('#ds-url'); if (u) u.textContent = S.liveUrl;
+    const mail = st.tab === 'mail', body = el.querySelector('#ds-body');
+    el.querySelectorAll('[data-ds-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.dsTab === st.tab)));
+    if (!r) { body.innerHTML = `<div class="ds-skel" aria-hidden="true"><i></i><i></i><i></i><i></i></div>`; return; }
+    const warn = (r.warnings || []).length ? `<p class="ds-warn">⚠ Please review manually: ${esc(r.warnings.join('; '))}</p>` : '';
+    if (!mail) body.innerHTML = `${warn}<pre class="ds-pre" id="ds-pre" tabindex="0"></pre><div class="ds-act"><button type="button" class="ds-b primary" data-ds="prompt">Copy Gamma Prompt</button><a class="ds-b" href="https://gamma.app" target="_blank" rel="noopener noreferrer">Open Gamma ↗</a></div>${GAMMA_API ? `<div class="wl-deck" id="wl-deck" role="status" aria-live="polite">${deckHtml()}</div>` : ''}`;
+    else body.innerHTML = `<textarea class="ds-ta" id="ds-ta" spellcheck="false" aria-label="Guest email"></textarea><div class="ds-act"><button type="button" class="ds-b primary" data-ds="mail">Copy Email</button><span class="ds-hint">${S.liveUrl ? 'The live itinerary link is embedded.' : 'The link is added once it is created.'}</span></div>`;
+    if (!mail) body.querySelector('#ds-pre').textContent = r.gammaPrompt;
+    else { const ta = body.querySelector('#ds-ta'); ta.value = st.edited ? st.draft : emailText(); ta.oninput = () => { st.edited = true; st.draft = ta.value; }; }
+  };
+  const closeStudio = () => {
+    const el = studioEl(); if (!el || el.dataset.closing) return;
+    el.dataset.closing = '1'; el.classList.remove('in'); S.studio.open = false;
+    window.removeEventListener('keydown', studioKeys, true);
+    setTimeout(() => { el.remove(); f.querySelector('#wl-go-gen')?.focus({ preventScroll: true }); }, 270);
+  };
+  // ESC closes the studio first, never the whole cockpit underneath
+  function studioKeys(e) { if (e.key === 'Escape' && studioEl()) { e.stopImmediatePropagation(); e.preventDefault(); closeStudio(); } }
+  const openStudio = () => {
+    if (!document.querySelector('link[data-ds-font]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap'; l.dataset.dsFont = '1'; document.head.append(l); }
+    S.studio = { ...S.studio, open: true, loading: true, tab: 'prompt' };
+    const el = document.createElement('div'); el.className = 'ds-ov'; el.id = 'ds-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'ds-t');
+    el.innerHTML = `<div class="ds-card"><header class="ds-h"><h2 id="ds-t">Delivery Studio</h2><button type="button" class="ds-x" data-ds="close" aria-label="Close">×</button></header>
+      <div class="ds-link" id="ds-link"></div>
+      <div class="ds-tabs" role="tablist" aria-label="Deliverables"><button type="button" role="tab" data-ds-tab="prompt" aria-selected="true">Gamma Master Prompt</button><button type="button" role="tab" data-ds-tab="mail" aria-selected="false">Guest Email</button></div>
+      <div class="ds-body" id="ds-body"></div></div>`;
+    el.addEventListener('click', async (e) => {
+      if (e.target === el) return closeStudio();
+      const tab = e.target.closest('[data-ds-tab]'); if (tab) { S.studio.tab = tab.dataset.dsTab; return paintStudio(); }
+      const b = e.target.closest('[data-ds]'); if (!b) return;
+      const k = b.dataset.ds;
+      if (k === 'close') return closeStudio();
+      if (k === 'retry') return generate();
+      const text = k === 'link' ? S.liveUrl : k === 'prompt' ? S.out?.gammaPrompt : (el.querySelector('#ds-ta')?.value || emailText());
+      if (!(await copyText(text || ''))) { toast('Could not copy — select the text manually'); return; }
+      flash(b);
+    });
+    document.body.append(el);
+    window.addEventListener('keydown', studioKeys, true);
+    requestAnimationFrame(() => { el.classList.add('in'); el.querySelector('.ds-x').focus({ preventScroll: true }); });
+    paintStudio();
+  };
+  const generate = async () => {
+    if (S.busy) return;
+    if (!val('wl_dest')) { toast('Add a destination first'); $('#wl_dest').focus(); return; }
+    if (!(arrival() && departure())) { toast('Set arrival and departure dates first'); $('[data-pick="from"]').focus(); return; }
+    if (!clientId() && !val('wl_guest')) { toast('Choose a guest or add a new one'); $('#wl_client').focus(); return; }
+    setBusy(true, 'Generating…'); S.studio.loading = true;
+    if (!studioEl()) openStudio(); else paintStudio();
+    try { if (await buildOut() && S.out) { paintStudio(); await createLive(); } }
+    finally { S.studio.loading = false; setBusy(false); paintStudio(); }
   };
 
   // ---------- ✦ Gamma Generate API: prompt → presentation + PDF (server holds the key; we poll every 5 s) ----------
@@ -691,13 +736,7 @@ export function openWellness(presetClient) {
 
   // ---------- 🔗 Live Link: client → trip → portal link → requests ----------
   const confirmedKey = () => (statusOf('confirmed') ? 'confirmed' : (state.statuses.find((s) => /подтвержд|confirm/i.test(s.label))?.key || firstKey()));
-  const liveLink = async () => {
-    if (S.busy) return;
-    if (!val('wl_dest')) { toast('Add a destination first'); $('#wl_dest').focus(); return; }
-    if (!(arrival() && departure())) { toast('Set arrival and departure dates first'); $('[data-pick="from"]').focus(); return; }
-    if (!clientId() && !val('wl_guest')) { toast('Choose a guest or add a new one'); $('#wl_client').focus(); return; }
-    if (!(await buildOut('live')) || !S.out) return;
-    const btn = $('#wl-go-live'), label = btn.textContent; S.busy = true; f.querySelectorAll('.wl-go').forEach((b) => (b.disabled = true)); btn.textContent = 'Creating live itinerary…';
+  const createLive = async () => {
     try {
       const sb = await getSupabase();
       // 1) client
@@ -738,20 +777,18 @@ export function openWellness(presetClient) {
       // 5) link: clipboard + portal pill + into the guest email
       S.liveUrl = `${location.origin}/t/${token}`;
       let ok = true; try { await navigator.clipboard.writeText(S.liveUrl); } catch { ok = false; }
-      $('#wl-livebar').hidden = false;
-      $('#wl-livebar').innerHTML = `<span class="wl-ok">${ok ? 'Live Link Copied ✓' : 'Live Link ready'}</span><a class="wl-pill" href="${esc(S.liveUrl)}" target="_blank" rel="noopener noreferrer">Open Portal ↗</a><span class="wl-lm tnum">${n} confirmed item${n === 1 ? '' : 's'} synced to Board, Calendar &amp; Portal ✓</span>`;
-      paintOut('live');
       toast(n ? `${n} confirmed item${n === 1 ? '' : 's'} synced to Board, Calendar & Portal ✓` : 'Live link ready · no confirmed items yet (add Fixed Time Anchors or include suggestions)');
+      return true;
     } catch (e) {
       toast('Could not create the live link: ' + (e.message || e), 'err');
-    } finally { S.busy = false; f.querySelectorAll('.wl-go').forEach((b) => (b.disabled = false)); btn.textContent = label; }
+      return false;
+    }
   };
 
   // ---------- events (delegated on the form) ----------
   f.addEventListener('click', async (e) => {
     const t = e.target;
     const rt = t.closest('[data-rtab]'); if (rt) return showTab(rt.dataset.rtab);
-    const ot = t.closest('[data-otab]'); if (ot) { S.outTab = ot.dataset.otab; return paintOut(); }
     const pk = t.closest('[data-pick]'); if (pk) return openCal(pk.dataset.pick);
     const cd = t.closest('[data-cd]'); if (cd) return pickDay(cd.dataset.cd);
     const cn = t.closest('[data-cn]'); if (cn) { const [y, mo] = (S.cal.month || ymd(new Date()).slice(0, 7)).split('-').map(Number); S.cal.month = new Date(Date.UTC(y, mo - 1 + +cn.dataset.cn, 1)).toISOString().slice(0, 7); return paintCal(); }
@@ -775,9 +812,7 @@ export function openWellness(presetClient) {
       if (on) { f.elements.wl_client.value = ''; paintDossier(); hydrateAllergies(); inp.focus(); }
       return;
     }
-    if (t.closest('#wl-go-gamma')) return buildOut('gamma');
-    if (t.closest('#wl-go-mail')) return buildOut('mail');
-    if (t.closest('#wl-go-live')) return liveLink();
+    if (t.closest('#wl-go-gen')) return generate();
     const ans = t.closest('[data-ans]'); if (ans) return toggleChip(ans.dataset.id, ans.dataset.ans);
     const lug = t.closest('[data-lug]'); if (lug) { S.luggage = S.luggage === lug.dataset.lug ? '' : lug.dataset.lug; paintQs(); paintFlow(); return; }
     const hot = t.closest('[data-hotel]'); if (hot) { S.hotel = S.hotel === hot.dataset.hotel ? '' : hot.dataset.hotel; paintQs(); paintFlow(); return; }
@@ -794,13 +829,6 @@ export function openWellness(presetClient) {
     const rp = t.closest('[data-replace]'); if (rp) return replaceOne(rp.dataset.replace);
     const cf = t.closest('[data-cf]'); if (cf) { S.cur.filter = cf.dataset.cf; return paintCur(); }
     const inc = t.closest('[data-inc]'); if (inc) { const id = inc.dataset.inc; S.cur.included.has(id) ? S.cur.included.delete(id) : S.cur.included.add(id); paintCur(); paintTabs(); paintFlow(); return; }
-    const cp = t.closest('[data-copy]');
-    if (cp && S.out) {
-      const text = cp.dataset.copy === 'prompt' ? S.out.gammaPrompt : emailText(), label = cp.textContent;
-      let ok = true; try { await navigator.clipboard.writeText(text); } catch { ok = false; }
-      if (!ok) { toast('Could not copy — select the text manually'); return; }
-      cp.textContent = T.copied; cp.classList.add('done'); setTimeout(() => { cp.textContent = label; cp.classList.remove('done'); }, 2200);
-    }
   });
   f.addEventListener('input', (e) => {
     const id = e.target.id;
