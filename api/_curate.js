@@ -36,7 +36,7 @@ export default async function handler(req, res) {
     const SLOT = { ...FOCUS, bridge: 'Morning bridge: a pre-check-in experience from the arrival time until about 15:00', touch: 'Service touch: a proactive in-suite, chauffeur or arrival VIP detail' };
     const ctx = {
       destination: t.destination, tripDates: tripDates(t), arrivalTime: t.arrivalTime || null, departureTime: t.departureTime || null, earlyCheckInConfirmed: t.earlyCheckIn, preCheckInBridgeNeeded: bridge,
-      party: t.party, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
+      party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverRecommend: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes, signalsFromNotes: b.signals && typeof b.signals === 'object' ? cleanSignals(b.signals) : null, capturedAnswers: answers, alreadySuggestedNeverRepeat: exclude,
     };
     const out = await askJSON(gfetch, auth, [FLASH, LITE],
@@ -47,7 +47,7 @@ ${bridge ? '- "bridge": a pre-check-in morning experience from the arrival time 
 - "dining": a culinary gem tailored to the Dining & Stop-List answers.
 - "touch": a proactive, unrequested VIP service detail (in-suite welcome, chauffeur detail, sommelier note, or a child amenity when party.kids > 0).
 `}Rules:
-- Real places only, in or very near the destination, and only if you are confident they exist; otherwise leave venueName null and describe the exact type of place. Never invent venues.
+${t.hotelStatus === 'need' ? '- The guest still needs a hotel: include ONE "touch" idea that is a real hotel recommendation in the destination matching the goal (put "hotel" in its title).\n' : ''}${t.occasion ? `- The occasion is ${t.occasion}: let the service touch celebrate it discreetly.\n` : ''}- Real places only, in or very near the destination, and only if you are confident they exist; otherwise leave venueName null and describe the exact type of place. Never invent venues.
 - Strictly respect stopListNeverRecommend (guest and family allergies, diet, health) and everything in capturedAnswers and spontaneousCallNotes (weather, repeat visit: choose insider gems then, favourite music and dishes).
 - Keep it spacious and on-goal: no tourist clutter, no generic hotel clichés.
 - Every "why" is one concrete sentence tied to this guest's own words, party or answers.

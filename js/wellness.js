@@ -60,7 +60,7 @@ async function lookupEn(name) {
 const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); const extra = (add || []).filter((x) => x && !have.includes(String(x).toLowerCase())); return extra.length ? [String(cur || '').trim(), ...extra].filter(Boolean).join(', ') : cur || null; };
 
 export function openWellness(presetClient) {
-  const S = { rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { occasion: '', hotel: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -84,6 +84,7 @@ export function openWellness(presetClient) {
       <div class="wl-fold" id="wl-ages-fold" inert><div><div class="f"><label for="wl_ages">${T.ages}</label><input type="text" id="wl_ages" name="wl_ages" placeholder="${esc(T.agesPh)}" autocomplete="off" maxlength="60"></div></div></div>
       <div class="f wl-goal"><label for="wl_goal">${T.goal}</label><input type="text" id="wl_goal" name="wl_goal" placeholder="${esc(T.goalPh)}" autocomplete="off" maxlength="300">
         <div class="wl-chips wl-tags" role="group" aria-label="Quick tags">${TAGS.map((g) => `<button type="button" class="wl-tag" data-tag="${esc(g)}" aria-pressed="false">${esc(g)}</button>`).join('')}</div></div>
+      <div class="f wl-occ"><label id="wl-occ-l">Occasion</label><div class="wl-chips wl-tags" role="group" aria-labelledby="wl-occ-l">${['None / Leisure', 'Birthday', 'Anniversary', 'Business + Rest', 'Family Milestone'].map((g) => `<button type="button" class="wl-tag" data-occ="${g === 'None / Leisure' ? '' : esc(g)}" aria-pressed="${g === 'None / Leisure'}">${esc(g)}</button>`).join('')}</div></div>
       <div class="f"><label for="wl_allergies-in">${T.stop}</label>${chipField('wl_allergies', c0?.allergies || [], { tone: 'risk', placeholder: T.stopPh, label: 'Allergies', remove: 'Remove' })}</div>
       <div class="f wl-anch"><label for="wl_a_act">${T.anch}</label>
         <div class="wl-achips" id="wl-achips" aria-live="polite"></div>
@@ -268,7 +269,7 @@ export function openWellness(presetClient) {
       items.set(`${a.date}|${a.time}|${a.activity.toLowerCase()}`, { kind: 'anchor', date: a.date, time: a.time, title: en || (hasCyr(a.activity) && useOut && S.out ? fallbackTitle(cat) : a.activity), category: cat, venueName: '', address: '', guestNotes: '', role: roleOf(cat) });
     }
     for (const p of placeIncluded([...items.values()])) {
-      const x = p.x, g = guessCategory(`${x.title} ${x.venueName}`), cat = ({ touch: 'Other', wellness: 'Spa & Wellness', dining: 'Dining', culture: 'Activities' })[x.kind] || (g === 'Other' ? 'Activities' : g);
+      const x = p.x, g = guessCategory(`${x.title} ${x.venueName}`), cat = x.kind === 'touch' && g === 'Accommodation' ? 'Accommodation' : ({ touch: 'Other', wellness: 'Spa & Wellness', dining: 'Dining', culture: 'Activities' })[x.kind] || (g === 'Other' ? 'Activities' : g);
       items.set(`inc:${x.id}`, { kind: 'included', id: x.id, date: p.date, time: p.time, title: x.title, category: cat, venueName: x.venueName || '', address: x.address || '', guestNotes: x.why, why: x.why, suggestionKind: x.kind, role: x.kind === 'bridge' ? 'bridge' : x.kind === 'touch' ? 'checkin' : roleOf(cat) });
     }
     return items;
@@ -279,14 +280,15 @@ export function openWellness(presetClient) {
     const generic = (arr) => arr.filter((x) => !/^(no restrictions|see stop-list|not needed|no preference|no transfer needed)$/i.test(x));
     const stop = allergies().filter((x) => !hasCyr(x)), sg = S.signals || {};
     const parts = [];
-    if (role === 'arrival') parts.push(...A('bridge', [1]), ...generic(A('transfers', [2])), S.kids || S.adults > 1 ? `Party: ${partyText()}` : '');
+    const lug = S.luggage ? `Luggage: ${S.luggage}` : '', occ = S.occasion ? `Occasion: ${S.occasion}` : '';
+    if (role === 'arrival') parts.push(...A('bridge', [1]), lug, ...generic(A('transfers', [2])), S.kids || S.adults > 1 ? `Party: ${partyText()}` : '');
     else if (role === 'bridge') parts.push(...A('bridge', [2]), early() ? 'Early check-in confirmed' : '');
-    else if (role === 'checkin') parts.push(early() ? 'Early check-in confirmed' : 'Standard check-in 15:00–16:00', ...A('bridge', [3, 0]));
-    else if (role === 'dining') parts.push(...A('dining', [1]), ...generic(A('dining', [2])), ...A('dining', [3, 0]), stop.length ? `Stop-list: ${stop.join(', ')}` : '');
+    else if (role === 'checkin') parts.push(early() ? 'Early check-in confirmed' : 'Standard check-in 15:00–16:00', occ, ...A('bridge', [3, 0]));
+    else if (role === 'dining') parts.push(...A('dining', [1]), ...generic(A('dining', [2])), ...A('dining', [3, 0]), occ, stop.length ? `Stop-list: ${stop.join(', ')}` : '');
     else if (role === 'spa') parts.push(...A('wellness', [1]), ...(S.kids > 0 ? A('wellness', [2]) : generic(A('wellness', [2]))), ...A('wellness', [3, 0]));
     else if (role === 'activity') parts.push(...A('culture'), sg.repeatVisit ? 'Repeat visitor: insider favourites' : '', sg.weather && WEATHER[sg.weather] ? WEATHER[sg.weather][1] : '');
     else if (role === 'depart') parts.push(...generic(A('transfers', [1, 3, 0])));
-    else if (role === 'transfer') parts.push(...A('bridge', [1]), ...generic(A('transfers', [2])));
+    else if (role === 'transfer') parts.push(...A('bridge', [1]), lug, ...generic(A('transfers', [2])));
     return parts.map((x) => String(x || '').trim()).filter(Boolean).join(' · ').slice(0, 170);
   };
   const buildTripFlowNotes = () => { const m = {}; for (const r of ['arrival', 'bridge', 'checkin', 'dining', 'spa', 'activity', 'depart', 'transfer']) m[r] = noteFor(r); return m; };
@@ -313,7 +315,7 @@ export function openWellness(presetClient) {
     const rows = flowItems(), box = $('#wl-flow');
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
-    const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
+    const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : 'Already booked'}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
     const notes2 = buildTripFlowNotes();
     box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role]) => `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
@@ -351,18 +353,29 @@ export function openWellness(presetClient) {
   const trig = (x) => { if (!S.trigger.includes(x)) S.trigger = [S.trigger, x].filter(Boolean).join('; ').slice(-400); };
   const payload = () => ({
     client_id: clientId(), guestName: val('wl_guest'), destination: val('wl_dest'), durationDays: days(), dateRange: { from: arrival(), to: departure() },
-    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(),
+    arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, luggage: S.luggage,
     allergies: allergies(), currentNotes: val('wl_notes'), liveNotes: val('wl_notes'), fixedAnchors: S.anchors,
   });
   // Q1 and Q2 of every stage are fixed and local: 0 ms, never replaced by a network response
+  // luggage-aware vehicle sizing: highlight (never force) the class that fits the party and the bags
+  const lugVehicles = () => {
+    const l = S.luggage, pax = S.adults + S.kids;
+    if (l === 'Carry-on only') return pax <= 2 ? ['Mercedes S-Class'] : ['Mercedes V-Class'];
+    if (l === '2–3 large suitcases') return ['Mercedes V-Class', 'Luxury SUV'];
+    if (l === '4+ bags / stroller or gear') return ['Mercedes V-Class', 'S-Class + luggage van'];
+    return [];
+  };
+  const vehicleChips = () => ['Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV', ...(S.luggage === '4+ bags / stroller or gear' ? ['S-Class + luggage van'] : []), 'No transfer needed'];
+  const EXCLUSIVE = /^(no transfer needed|not needed|no preference|no restrictions|light \/ skip spa|thermal lounge is plenty|pure rest — skip sightseeing)$/i;
   const ansOf = (k, tier) => entries(k).find((en) => en.tier === tier && !en.custom && en.done)?.answer || '';
   const coreQs = (k) => {
     const kids = S.kids > 0, dep = depT(), depDay = departure() ? dateLabel(departure()) : 'your departure day';
     const thermal = /thermal/i.test(ansOf('bridge', 2)); // Stage 1 bridge choice shapes the Stage 3 spa question
     return ({
       bridge: [
-        ['Would you like a private chauffeur waiting at arrivals, and which vehicle class?', ['Mercedes S/V-Class', 'Luxury SUV', 'No transfer needed']],
-        bridge() ? [`Since you land at ${arrT()} before 15:00 check-in, how would you like to ease into the city?`, ['Thermal lounge & breakfast', 'Scenic chauffeur orientation', 'Request early check-in']]
+        ['Would you like a private chauffeur waiting at arrivals, and which vehicle class?', vehicleChips()],
+        S.hotel === 'need' ? ['Since your hotel is still open, what kind of stay feels right for your first night?', ['Boutique & quiet', 'Grand palace hotel', 'Resort with spa']]
+          : bridge() ? [`Since you land at ${arrT()} before 15:00 check-in, how would you like to ease into the city?`, ['Thermal lounge & breakfast', 'Scenic chauffeur orientation', 'Request early check-in']]
           : ['Would you like to head straight to the hotel to unwind, or stop first?', ['Straight to hotel', 'Light café stop', 'Direct to dinner']],
       ],
       culture: [
@@ -377,7 +390,7 @@ export function openWellness(presetClient) {
       ],
       dining: [
         ['What dining atmosphere suits your evenings best on this trip?', ['Intimate Michelin', 'Authentic local bistro', 'Light in-suite dining']],
-        ['Any allergies, dietary restrictions, or favorite drinks we should prepare ahead?', ['No restrictions', 'See stop-list', 'Wine / sommelier focus']],
+        ['Any preferred wines, cocktails, or non-alcoholic pairings for your evenings?', ['Sommelier wine pairing', 'Champagne / crisp whites', 'Craft cocktails', 'Non-alcoholic / herbal infusions']],
       ],
       transfers: [
         dep ? [`For your ${dep} flight, should we request a late check-out?`, ['Request late check-out', 'Standard check-out + lounge', 'Not needed']]
@@ -402,10 +415,22 @@ export function openWellness(presetClient) {
       return `<button type="button" class="wl-st ${cls}" data-stage="${x.key}"${x.key === S.active ? ' aria-current="step"' : ''}><i aria-hidden="true">${st.state === 'done' ? '✓' : i + 1}</i><span>${x.short}</span></button>`;
     }).join('') : '';
   };
-  const subq = (en, k) => `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
-      ${en.contextTag ? `<span class="wq-tag tnum">${esc(en.contextTag)}</span>` : ''}
-      <div class="wq-chips">${(en.chips || []).slice(0, 4).map((c) => `<button type="button" class="wq-c" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${en.answer === c}">${esc(c)}</button>`).join('')}</div>
-      <input type="text" class="wq-input" data-id="${esc(en.id)}" value="${esc(en.answer && !(en.chips || []).includes(en.answer) ? en.answer : '')}" placeholder="Or note the guest’s exact words…" autocomplete="off" enterkeyhint="done" aria-label="Guest answer"></div>`;
+  const selOf = (en) => (en.sel && en.sel.length ? en.sel : String(en.answer || '').split(' · ').map((x) => x.trim()).filter((x) => (en.chips || []).includes(x)));
+  const noteOf = (en) => (en.note !== undefined ? en.note : String(en.answer || '').split(' · ').map((x) => x.trim()).filter((x) => x && !(en.chips || []).includes(x)).join(' · '));
+  const extras = (en) => {
+    if (en.id === 'bridge-c1') {
+      const rec = lugVehicles();
+      return `<div class="wl-sub"><span class="wl-subl">Luggage</span><div class="wq-chips" role="group" aria-label="Luggage">${['Carry-on only', '2–3 large suitcases', '4+ bags / stroller or gear'].map((c) => `<button type="button" class="wq-c sm" data-lug="${esc(c)}" aria-pressed="${S.luggage === c}">${esc(c)}</button>`).join('')}</div>${rec.length ? `<small class="wl-rec">Recommended for luggage comfort: ${esc(rec.join(' or '))}</small>` : ''}</div>`;
+    }
+    if (en.id === 'bridge-c2') return `<div class="wl-sub"><span class="wl-subl">Hotel</span><div class="wq-chips" role="group" aria-label="Hotel status">${[['booked', 'Hotel already booked'], ['need', 'Need hotel recommendations']].map(([v, l]) => `<button type="button" class="wq-c sm" data-hotel="${v}" aria-pressed="${S.hotel === v}">${l}</button>`).join('')}</div></div>`;
+    if (en.id === 'dining-c2') { const st = allergies().filter((x) => !hasCyr(x)); return `<div class="wl-stopbar"><b>Stop-list confirmed ✓</b><span>${st.length ? esc(st.join(', ')) : 'None recorded'}</span></div>`; }
+    return '';
+  };
+  const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [];
+    return `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
+      ${en.contextTag ? `<span class="wq-tag tnum">${esc(en.contextTag)}</span>` : ''}${extras(en)}
+      <div class="wq-chips" role="group" aria-label="Select all that apply">${(en.chips || []).slice(0, 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}">${esc(c)}</button>`).join('')}</div>
+      <input type="text" class="wq-input" data-id="${esc(en.id)}" data-note-in value="${esc(noteOf(en))}" placeholder="Or note the guest’s exact words…" autocomplete="off" enterkeyhint="done" aria-label="Guest answer"></div>`; };
   const q3Slot = (k) => {
     const q3 = q3Of(k), st = S.steps[k];
     if (q3) return subq(q3, k);
@@ -421,7 +446,7 @@ export function openWellness(presetClient) {
     return `<article class="wl-act" data-stage="${x.key}"><div class="wl-ah"><span class="wq-sh">${idx} · ${esc(x.label.toUpperCase())}</span><span class="wl-prog tnum">${n} of 3</span></div>${body}
       <div class="wl-own"><button type="button" class="wl-ownb" data-own aria-expanded="${S.customOpen}">+ Ask &amp; log your own question</button>
         <div class="wl-fold${S.customOpen ? ' open' : ''}" ${S.customOpen ? '' : 'inert'}><div><div class="wl-owng"><label for="wl-cq">Your question (optional)</label><input type="text" id="wl-cq" placeholder="e.g. Vintage Champagne or a non-alcoholic welcome?" autocomplete="off" maxlength="160"><label for="wl-ca">Guest’s answer</label><input type="text" id="wl-ca" placeholder="What the guest said…" autocomplete="off" maxlength="300" enterkeyhint="done"><button type="button" class="wq-save" data-own-save>Save to Stage ✓</button></div></div></div></div>
-      <div class="wl-nav"><button type="button" class="wl-skip" data-skip-stage>Skip Stage</button><button type="button" class="wl-next" data-next-stage>${last ? 'Finish ✓' : 'Next Stage →'}</button></div></article>`;
+      <div class="wl-nav"><button type="button" class="wl-skip" data-skip-stage>Skip Stage</button><button type="button" class="wl-next${std(x.key).length >= 3 && std(x.key).every((en) => en.done) ? ' ok' : ''}" data-next-stage>${last ? 'Finish ✓' : 'Next Stage →'}</button></div></article>`;
   };
   const captured = () => {
     const groups = STAGES.map((x) => [x, entries(x.key).filter((en) => en.done)]).filter(([, l]) => l.length);
@@ -445,14 +470,27 @@ export function openWellness(presetClient) {
     const finish = () => { st.state = state; stageCleanup(); S.manual = false; paintQs(); paintFlow(); };
     if (act && !matchMedia('(prefers-reduced-motion: reduce)').matches) { act.classList.add('leaving'); setTimeout(finish, 260); } else finish();
   };
+  const compose = (en) => { en.answer = [...(en.sel || []), en.note].map((x) => String(x || '').trim()).filter(Boolean).join(' · ').slice(0, 300); en.done = !!en.answer; };
+  const afterAnswer = (x, en, was) => {
+    paintQs(); paintFlow();
+    if (en.done && en.tier < 3 && !q3Of(x.key) && coreDone(x.key)) fetchQ3(x.key); // Q3 only once Q1 AND Q2 are answered
+  };
+  // chips are multi-select ("Chip A · Chip B"); an exclusive chip (No transfer needed, Not needed…) clears the others, and vice versa
+  const toggleChip = (id, chip) => {
+    const [x, en] = find(id); if (!en) return;
+    en.sel = selOf(en); en.note = noteOf(en);
+    if (en.sel.includes(chip)) en.sel = en.sel.filter((c) => c !== chip);
+    else en.sel = EXCLUSIVE.test(chip) ? [chip] : [...en.sel.filter((c) => !EXCLUSIVE.test(c)), chip];
+    compose(en); afterAnswer(x, en);
+  };
+  const saveNote = (id, text) => { const [x, en] = find(id); if (!en) return; en.sel = selOf(en); en.note = String(text || '').trim().slice(0, 200); compose(en); afterAnswer(x, en); };
+  // editing in the Captured shelf replaces the whole answer text
   const answer = (id, text) => {
     const [x, en] = find(id); if (!en) return;
     const ans = String(text || '').trim().slice(0, 300); if (!ans) return;
-    const wasDone = en.done; en.answer = ans; en.done = true; S.edit = '';
-    paintQs(); paintFlow();
-    const list = std(x.key);
-    if (!wasDone && list.length >= 3 && list.every((e) => e.done) && S.steps[x.key].state === 'open') { setTimeout(() => closeStage(x.key, 'done'), 380); return; }
-    if (en.tier < 3 && !q3Of(x.key) && coreDone(x.key)) fetchQ3(x.key); // Q3 only once Q1 AND Q2 are answered
+    const parts = ans.split(' · ').map((p) => p.trim()).filter(Boolean);
+    en.sel = parts.filter((p) => (en.chips || []).includes(p)); en.note = parts.filter((p) => !(en.chips || []).includes(p)).join(' · '); compose(en); S.edit = '';
+    afterAnswer(x, en);
   };
   const saveOwn = () => {
     const x = stageOf(S.active); if (!x) return;
@@ -740,7 +778,10 @@ export function openWellness(presetClient) {
     if (t.closest('#wl-go-gamma')) return buildOut('gamma');
     if (t.closest('#wl-go-mail')) return buildOut('mail');
     if (t.closest('#wl-go-live')) return liveLink();
-    const ans = t.closest('[data-ans]'); if (ans) return answer(ans.dataset.id, ans.dataset.ans);
+    const ans = t.closest('[data-ans]'); if (ans) return toggleChip(ans.dataset.id, ans.dataset.ans);
+    const lug = t.closest('[data-lug]'); if (lug) { S.luggage = S.luggage === lug.dataset.lug ? '' : lug.dataset.lug; paintQs(); paintFlow(); return; }
+    const hot = t.closest('[data-hotel]'); if (hot) { S.hotel = S.hotel === hot.dataset.hotel ? '' : hot.dataset.hotel; paintQs(); paintFlow(); return; }
+    const occ = t.closest('[data-occ]'); if (occ) { S.occasion = occ.dataset.occ; f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion))); paintFlow(); return; }
     const sv = t.closest('[data-sv]'); if (sv) return answer(sv.dataset.sv, f.querySelector(`#wl-capt .wq-input[data-id="${CSS.escape(sv.dataset.sv)}"]`)?.value || '');
     const ed = t.closest('[data-edit]'); if (ed) { S.edit = ed.dataset.edit; paintQs(); f.querySelector('#wl-capt .wq-input')?.focus(); return; }
     const rq = t.closest('[data-refresh-q3]'); if (rq) return fetchQ3(rq.dataset.refreshQ3, true);
@@ -784,7 +825,7 @@ export function openWellness(presetClient) {
   f.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && S.cal.open) { e.stopPropagation(); e.preventDefault(); S.cal.open = false; paintCal(); f.querySelector(`[data-pick="${S.cal.field}"]`)?.focus(); return; }
     if (e.key === 'Enter' && e.target.dataset?.ctime) { e.preventDefault(); e.target.blur(); return; }
-    if (e.key === 'Enter' && e.target.classList?.contains('wq-input')) { e.preventDefault(); answer(e.target.dataset.id, e.target.value); }
+    if (e.key === 'Enter' && e.target.classList?.contains('wq-input')) { e.preventDefault(); if (e.target.hasAttribute('data-note-in')) saveNote(e.target.dataset.id, e.target.value); else answer(e.target.dataset.id, e.target.value); }
     else if (e.key === 'Enter' && (e.target.id === 'wl-ca' || e.target.id === 'wl-cq')) { e.preventDefault(); saveOwn(); }
     else if (e.key === 'Enter' && (e.target.id === 'wl_a_act' || e.target.id === 'f-wl_a_time')) { e.preventDefault(); addAnchor(); }
     else if (e.key === 'Enter' && (e.target.id === 'wl_dest' || e.target.id === 'wl_goal' || e.target.id === 'wl_ages')) e.preventDefault();

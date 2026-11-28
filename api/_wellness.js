@@ -16,6 +16,8 @@ export function parseTrip(b) {
     goals: list(b.wellnessGoals, 8, 60), goalText: str(b.goalText, 300), notes: str(b.currentNotes, 1500),
     arrivalTime: /^\d{2}:\d{2}$/.test(b.arrivalTime || '') ? b.arrivalTime : '', departureTime: /^\d{2}:\d{2}$/.test(b.departureTime || '') ? b.departureTime : '',
     earlyCheckIn: b.earlyCheckInConfirmed === true,
+    occasion: ['Birthday', 'Anniversary', 'Business + Rest', 'Family Milestone'].includes(b.occasion) ? b.occasion : '',
+    hotelStatus: b.hotelStatus === 'booked' || b.hotelStatus === 'need' ? b.hotelStatus : '', luggage: str(b.luggage, 40),
     party: { adults: Math.max(1, Math.min(20, parseInt(b.party?.adults, 10) || 1)), kids: Math.max(0, Math.min(20, parseInt(b.party?.kids, 10) || 0)), kidsAges: str(b.party?.kidsAges, 60) },
   };
 }
