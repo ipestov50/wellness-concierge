@@ -64,7 +64,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -98,6 +98,7 @@ export function openWellness(presetClient) {
       <div class="f"><label for="wl_notes">${T.notes}</label><textarea id="wl_notes" name="wl_notes" rows="4" placeholder="${esc(T.notesPh)}"></textarea><div class="wl-signals" id="wl-signals" aria-live="polite"></div></div>
     </div>
     <div class="wl-right">
+      <div class="wl-ready" id="wl-ready" aria-live="polite"></div>
       <div class="wl-rtabs" role="tablist" aria-label="Cockpit sections"><i class="wl-rind" aria-hidden="true"></i>
         <button type="button" role="tab" id="rt-disc" data-rtab="disc" aria-selected="true" aria-controls="rp-disc"><span>Discovery</span></button>
         <button type="button" role="tab" id="rt-capt" data-rtab="capt" aria-selected="false" aria-controls="rp-capt"><span>Captured</span><b class="tnum" id="rt-capt-n"></b></button>
@@ -112,11 +113,12 @@ export function openWellness(presetClient) {
       <div class="wl-rpane" id="rp-cur" role="tabpanel" aria-labelledby="rt-cur" hidden>
         <section class="wl-cur" id="wl-cur" aria-label="Curated suggestions"></section>
       </div>
-      <div class="wl-build"><button type="button" class="wl-go gen" id="wl-go-gen">✦ Generate</button><button type="button" class="wl-xb wl-rd" data-reset-draft>Reset draft</button></div>
+      <div class="wl-build"><button type="button" class="wl-go gen" id="wl-go-gen">✦ Generate</button><button type="button" class="wl-xb wl-rd" data-reset-draft>Reset draft</button><span class="wl-saved tnum" id="wl-saved" role="status" aria-live="polite"></span></div>
     </div>
   </div></div>`;
   const m = openModal({ title: T.title, saveLabel: 'Close', body, cls: 'tp cl wl', onSave: async () => {} });
   const f = m.form;
+  { const hd = f.querySelector('.dlg-head'), b = document.createElement('button'); b.type = 'button'; b.className = 'wl-callbtn'; b.id = 'wl-callbtn'; b.textContent = '◐ Call mode'; b.setAttribute('aria-pressed', String(S.callMode)); hd?.insertBefore(b, hd.querySelector('#x')); f.classList.toggle('wl-call', S.callMode); }
   f.querySelector('.foot').hidden = true;
   f.querySelector('#x')?.setAttribute('aria-label', 'Close');
   bindChips(f); bindTimeFields(f);
@@ -334,18 +336,54 @@ export function openWellness(presetClient) {
       if (last && depT()) { it.push([fmtT(mins(depT()) - 180), 'Airport transfer', 'fixed', 'transfer']); it.push([depT(), 'Departure', 'fixed', 'depart']); }
       else if (last) it.push(['—', 'Departure · time to confirm', 'fixed', 'depart']);
       it.sort((a, c) => String(a[0]).localeCompare(String(c[0])));
-      rows.push({ title: `${dateLabel(d.date)}${suffix}`, it });
+      // conflicts: overlaps, too close to landing, colliding with the airport transfer
+      const DUR = { dining: 90, spa: 90, activity: 120 }, ev = it.filter((x) => x[2] !== 'slot' && /^\d\d:\d\d$/.test(x[0]) && (x[2] === 'inc' || x[2] === 'anchor')).map((x) => ({ x, a: mins(x[0]), b: mins(x[0]) + (DUR[x[3]] || 60) }));
+      for (const e1 of ev) {
+        const o = ev.find((e2) => e2 !== e1 && e1.a < e2.b && e2.a < e1.b);
+        if (o) e1.x[5] = `Overlaps with ${o.x[1]}`;
+        else if (first && arrT() && e1.a < mins(arrT()) + 30) e1.x[5] = `Too close to landing (${arrT()})`;
+        else if (last && depT() && e1.b > mins(depT()) - 180) e1.x[5] = `Runs into the airport transfer (${fmtT(mins(depT()) - 180)})`;
+      }
+      rows.push({ title: `${dateLabel(d.date)}${suffix}`, date: d.date, it });
     });
     return rows;
+  };
+  // horizontal day track (07:00-24:00): blocks stack into lanes, anchors and included ideas can be dragged to a new time
+  const T0 = 7 * 60, T1 = 24 * 60, pct = (m) => Math.max(0, Math.min(100, ((m - T0) / (T1 - T0)) * 100));
+  const trackHtml = (r) => {
+    const items = r.it.filter((x) => /^\d\d:\d\d$/.test(x[0])).map((x) => { const a = mins(x[0]), fixed = x[2] === 'fixed' || x[2] === 'bridge', w = x[2] === 'slot' ? 90 : ({ dining: 90, spa: 90, activity: 120 })[x[3]] || (fixed ? 30 : 60); return { x, a, b: a + w }; }).sort((p, q) => p.a - q.a);
+    const lanesEnd = []; items.forEach((i) => { let l = lanesEnd.findIndex((e) => e <= i.a); if (l < 0) { l = lanesEnd.length; lanesEnd.push(0); } lanesEnd[l] = i.b + 8; i.lane = l; });
+    const ticks = [8, 12, 16, 20, 24].map((h) => `<i style="left:${pct(h * 60)}%"><b class="tnum">${String(h % 24).padStart(2, '0')}</b></i>`).join('');
+    const blocks = items.map(({ x, a, b, lane }) => {
+      const [t, l, k, role, key, warn] = x, drag = key && (k === 'inc' || k === 'anchor'), left = pct(a), width = Math.max(pct(b) - left, 7);
+      const cls = `wl-tb k-${k}${warn ? ' warn' : ''}${drag ? ' drag' : ''}`, st = `left:${left}%;width:${Math.min(width, 100 - left)}%;top:${lane * 34}px`;
+      return k === 'slot' ? `<button type="button" class="${cls}" style="${st}" data-slot="${esc(key)}" title="Open window: tap to add"><span class="tnum">${esc(t)}</span> ✦ ${esc(l.replace(/^Open Window · /, ''))}</button>`
+        : `<button type="button" class="${cls}" style="${st}" ${drag ? `data-tkey="${esc(key)}" data-tdate="${esc(r.date)}" data-tt="${esc(t)}"` : ''} title="${esc(`${t} · ${l}${warn ? ' · ⚠ ' + warn : ''}`)}"><span class="tnum">${esc(t)}</span> ${esc(l)}${warn ? ' ⚠' : ''}</button>`;
+    }).join('');
+    return `<div class="wl-trk" data-date="${esc(r.date)}" style="--lanes:${Math.max(lanesEnd.length, 1)}"><div class="wl-tax" aria-hidden="true">${ticks}</div><div class="wl-tl-lane">${blocks}</div></div>`;
+  };
+  const moveItem = (key, date, to) => {
+    if (key.startsWith('inc:')) { const id = key.slice(4); S.cur.day[id] = date; S.cur.time[id] = to; S.cur.tEdited.add(id); return true; }
+    const i = S.anchors.findIndex((a) => `${a.date}|${a.time}|${a.activity.toLowerCase()}` === key);
+    if (i < 0) return false; S.anchors[i].time = to; S.anchors.sort((x, y) => x.date.localeCompare(y.date) || x.time.localeCompare(y.time)); paintAnchors(); return true;
+  };
+  const paintReady = () => {
+    const el = $('#wl-ready'); if (!el) return;
+    const done = (k) => entries(k).some((en) => en.done);
+    const checks = [['Destination', !!val('wl_dest'), 'dest'], ['Trip dates', !!(arrival() && departure()), 'dates'], ['Goal', !!(val('wl_goal') || S.tags.size), 'goal'], ['Arrival time', !!arrT(), 'arr'], ['Hotel', !!S.hotel, 'hotel'], ['Luggage', !!S.luggage, 'lug'], ['Stop-list', !!(clientId() || allergies().length), 'stop'],
+      ...STAGES.map((x) => [x.short, done(x.key), `stage:${x.key}`]), ['Curated picks', S.cur.included.size > 0, 'cur']];
+    const ok = checks.filter((c) => c[1]).length, p = Math.round((ok / checks.length) * 100), miss = checks.filter((c) => !c[1]);
+    el.style.setProperty('--p', p);
+    el.innerHTML = `<div class="wl-ring" aria-hidden="true"><b class="tnum">${p}</b></div><div class="wl-rdy"><span class="wl-rdt">Call readiness · <span class="tnum">${ok}/${checks.length}</span></span>${miss.length ? `<span class="wl-rdm">${miss.slice(0, 4).map((c) => `<button type="button" data-ready="${esc(c[2])}">○ ${esc(c[0])}</button>`).join('')}${miss.length > 4 ? `<small class="tnum">+${miss.length - 4}</small>` : ''}</span>` : '<span class="wl-rdm ok">All set — generate when you are ready ✦</span>'}</div>`;
   };
   const paintFlow = () => {
     const rows = flowItems(), box = $('#wl-flow');
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
-    saveDraft();
+    saveDraft(); paintReady();
     const notes2 = buildTripFlowNotes();
-    box.innerHTML = rows.length ? `<ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? `<ul>${r.it.map(([t, l, k, role, key]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}</span>${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>` : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
+    box.innerHTML = rows.length ? `<div class="wl-fvt" role="group" aria-label="Timeline view"><button type="button" data-fview="list" aria-pressed="${S.flowView === 'list'}">List</button><button type="button" data-fview="track" aria-pressed="${S.flowView === 'track'}">Track</button></div><ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? (S.flowView === 'track' ? trackHtml(r) : `<ul>${r.it.map(([t, l, k, role, key, warn]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}${warn ? `<i class="wl-wn" title="${esc(warn)}" aria-label="Conflict: ${esc(warn)}">⚠</i>` : ''}</span>${warn ? `<div class="wl-wnt">${esc(warn)}</div>` : ''}${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>`) : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
     ec.classList.toggle('need', need); ec.classList.toggle('on', early());
     $('#wl-ect').textContent = early() ? 'Early check-in confirmed · straight to the suite' : need ? `Lands ${arrT()} · pre-check-in bridge until 15:00` : 'Standard check-in 15:00–16:00';
@@ -459,16 +497,28 @@ export function openWellness(presetClient) {
     if (en.id === 'dining-c2') { const st = allergies().filter((x) => !hasCyr(x)); return `<div class="wl-stopbar"><b>Stop-list confirmed ✓</b><span>${st.length ? esc(st.join(', ')) : 'None recorded'}</span></div><input type="text" class="wl-hn" id="wl_favrest" maxlength="160" autocomplete="off" placeholder="e.g. Zuma, LPM, Cipriani — calibrates vibe &amp; Curate" aria-label="Favorite benchmark restaurants (optional)" value="${esc(S.favRest)}"><small class="wl-rec">Favorite benchmark restaurants (optional)</small>`; }
     return '';
   };
+  // soft hints: chips the call so far points to get a dashed emerald ring (never auto-selected)
+  const HINTS = [[/quiet|calm|tih|тих|private|intimate|discreet|spokoj/, /intimate hidden gem|hidden quarters|discreet table|quiet solo|private dining/i], [/sushi|japan|nobu|asian|ramen|суши|япон/, /japanese/i], [/steak|grill|beef|стейк|мясо/, /grill|steakhouse/i],
+    [/vegan|vegetarian|plant|clean eating|detox|веган|вегет/, /plant-forward|light & wellness/i], [/seafood|fish|oyster|рыб|морепр/, /seafood/i], [/wine|вино|sommelier|champagne|шампан/, /sommelier|champagne/i], [/cocktail|коктейл/, /cocktail/i], [/sober|alcohol.?free|no alcohol|без алкогол/, /zero-proof/i],
+    [/zuma|nobu|lpm|cipriani|lively|buzz|energy/, /high-energy|zuma/i], [/michelin|fine dining/, /michelin|fine dining/i], [/neck|shoulder|шея|плеч/, /neck & shoulders/i], [/\bback\b|спин|поясниц/, /lower back/i], [/jet.?lag|long flight|перел[её]т|legs/, /jet-lag/i],
+    [/couple|romantic|anniversary|honeymoon|годовщин/, /in-room treatment|intimate/i], [/deep.?tissue|sports|massage|массаж/, /deep-tissue/i], [/thermal|sauna|hammam|баня|хаммам/, /thermal/i], [/museum|gallery|art\b|искусств|музей/, /art & museums/i], [/shopping|шопинг|gift/, /shopping/i], [/relax|slow|rest\b|отдых/, /pure rest|unhurried/i]];
+  const hintFor = (chip) => {
+    const sg = S.signals || {}, txt = `${val('wl_notes')} ${val('wl_goal')} ${[...S.tags].join(' ')} ${[...(sg.dishes || []), ...(sg.drinks || []), ...(sg.music || [])].join(' ')} ${S.occasion}`.toLowerCase();
+    if (!txt.trim() && !sg.repeatVisit && !sg.weather) return false;
+    if (HINTS.some(([r, c]) => r.test(txt) && c.test(chip))) return true;
+    if (sg.repeatVisit && /hidden|insider/i.test(chip)) return true;
+    return (sg.weather === 'rain' || sg.weather === 'cold') && /thermal|in-room|pure rest/i.test(chip);
+  };
   const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [];
     return `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
       ${en.contextTag ? `<span class="wq-tag tnum">${esc(en.contextTag)}</span>` : ''}${extras(en)}
-      <div class="wq-chips" role="group" aria-label="Select all that apply">${(en.chips || []).slice(0, 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="wq-chips" role="group" aria-label="Select all that apply">${(en.chips || []).slice(0, 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}${!en.done && !sel.includes(c) && hintFor(c) ? ' hint' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}"${!en.done && !sel.includes(c) && hintFor(c) ? ' title="Suggested from the call notes"' : ''}>${esc(c)}</button>`).join('')}</div>
       <input type="text" class="wq-input" data-id="${esc(en.id)}" data-note-in value="${esc(noteOf(en))}" placeholder="Or note the guest’s exact words…" autocomplete="off" enterkeyhint="done" aria-label="Guest answer"></div>`; };
   const q3Slot = (k) => {
     const q3 = q3Of(k), st = S.steps[k];
     if (q3) return subq(q3, k);
     const unlocked = coreDone(k);
-    return `<div class="wl-sq deep slot" data-slot="${k}"><div class="wl-sqh"><span class="wl-sqn">3</span><span class="wl-sqt"><em class="wl-dd">✦ Jarvis Deep-Dive</em>${st.q3Busy ? 'Jarvis is writing a personal follow-up…' : unlocked ? 'Preparing your personal follow-up…' : 'Answer questions 1 and 2 to unlock a personal follow-up.'}</span>${unlocked && !st.q3Busy ? '<button type="button" class="wl-rf" data-refresh-q3="' + k + '" aria-label="Generate deep-dive question" title="Generate">↻</button>' : ''}</div></div>`;
+    return `<div class="wl-sq deep slot" data-slot="${k}"><div class="wl-sqh"><span class="wl-sqn">3</span><span class="wl-sqt"><em class="wl-dd">✦ Jarvis Deep-Dive</em>${st.q3Busy ? 'Jarvis is writing a personal follow-up…' : unlocked ? 'Preparing your personal follow-up…' : 'Answer questions 1 and 2 to unlock a personal follow-up.'}</span>${unlocked && !st.q3Busy ? '<button type="button" class="wl-rf" data-refresh-q3="' + k + '" aria-label="Generate deep-dive question" title="Generate">↻</button>' : ''}</div>${st.q3Busy ? '<div class="wl-skel" role="status"><span class="sr-only">Jarvis is writing a personal follow-up…</span><i></i><i></i><i></i></div>' : ''}</div>`;
   };
   const activeCard = () => {
     const x = stageOf(S.active);
@@ -611,6 +661,7 @@ export function openWellness(presetClient) {
       ${shown.length ? `<div class="wl-curl">${shown.map((x) => { const inc = c.included.has(x.id), busy = c.replacing.has(x.id); return `<article class="wl-cc${inc ? ' inc' : ''}${busy ? ' busy' : ''}" data-card="${esc(x.id)}" aria-busy="${busy}"><div class="wl-cck"><span class="wq-tag">${esc(KIND[x.kind] || 'Idea')}</span>${inc ? '' : `<button type="button" class="wl-rf wl-crf" data-replace="${esc(x.id)}" title="Replace this suggestion" aria-label="Replace this suggestion: ${esc(x.title)}"${busy || c.busy ? ' disabled' : ''}>↻</button>`}</div>
         ${busy ? '<div class="wl-skel" role="status"><span class="sr-only">Jarvis is finding an alternative…</span><i></i><i></i><i></i></div>' : `<h5>${esc(x.title)}</h5>${x.venueName ? `<div class="wl-cv">${esc(x.venueName)}</div>` : ''}${x.about || x.pitch ? `<div class="wl-say">${x.about ? `<p><b>What it is</b>${esc(x.about)}</p>` : ''}${x.pitch ? `<p><b>Why I suggest it</b>${esc(x.pitch)}</p>` : ''}</div>` : `<p>${esc(x.why)}</p>`}`}
         <div class="wl-cslot">${daySel(x)}${timeIn(x)}</div><button type="button" class="wl-inc" data-inc="${esc(x.id)}" aria-pressed="${inc}"${busy ? ' disabled' : ''}>${inc ? '✓ Included' : '+ Add to Proposal'}</button></article>`; }).join('')}</div>`
+        : c.busy && !c.items.length ? `<div class="wl-curl">${[1, 2, 3, 4].map(() => '<article class="wl-cc busy" aria-busy="true"><div class="wl-skel" role="status"><span class="sr-only">Jarvis is curating…</span><i></i><i></i><i></i></div></article>').join('')}</div>`
         : c.items.length ? `<p class="wl-empty small">Nothing in ${esc(fl)} yet. Re-curate to explore.</p>` : '<p class="wl-empty small">City, wellness, dining and service ideas for the whole trip. Approve what you like — only included ideas go into the Gamma proposal.</p>'}`;
   };
   const curate = async () => {
@@ -850,6 +901,15 @@ export function openWellness(presetClient) {
     if (t.closest('#wl-go-gen')) return generate();
     const sl = t.closest('[data-slot]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
     if (t.closest('[data-reset-draft]')) return resetDraft();
+    const cb = t.closest('#wl-callbtn'); if (cb) { S.callMode = !S.callMode; f.classList.toggle('wl-call', S.callMode); cb.setAttribute('aria-pressed', String(S.callMode)); try { localStorage.setItem('wl_call', S.callMode ? '1' : '0'); } catch { /* ignore */ } return; }
+    const fv = t.closest('[data-fview]'); if (fv) { S.flowView = fv.dataset.fview; try { localStorage.setItem('wl_fview', S.flowView); } catch { /* ignore */ } return paintFlow(); }
+    const rd = t.closest('[data-ready]'); if (rd) {
+      const k = rd.dataset.ready, goto = (stage) => { S.rtab = 'disc'; paintTabs(); f.querySelector(`.wl-st[data-stage="${stage}"]`)?.click(); f.querySelector('#rp-disc')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+      if (k === 'dest') $('#wl_dest').focus(); else if (k === 'goal') $('#wl_goal').focus(); else if (k === 'dates') $('[data-pick="from"]').click(); else if (k === 'arr') $('#f-wl_arr_time')?.focus();
+      else if (k === 'hotel' || k === 'lug' || k === 'stop') { if (k === 'stop') $('#f-wl_allergies-in')?.focus(); else goto('bridge'); }
+      else if (k === 'cur') showTab('cur'); else if (k.startsWith('stage:')) goto(k.slice(6));
+      return;
+    }
     const xo = t.closest('[data-xo]'); if (xo) { const key = xo.dataset.xo, it = buildPlan(true).get(key); S.xo = key; S.xd = { ...(S.xfer.get(key) || { drive: it ? driveFrom(it) : 15, buf: 10, veh: defVehicle(), mode: 'Drop-off' }) }; return paintFlow(); }
     const xx = t.closest('[data-xx]'); if (xx) { S.xfer.delete(xx.dataset.xx); S.xo = null; return paintFlow(); }
     if (t.closest('[data-xcancel]')) { S.xo = null; return paintFlow(); }
@@ -912,7 +972,7 @@ export function openWellness(presetClient) {
       steps: Object.fromEntries(Object.entries(S.steps).map(([k, v]) => [k, { state: v.state, qs: v.qs, q3Locked: v.q3Locked }])), xfer: [...S.xfer],
       cur: { items: S.cur.items, included: [...S.cur.included], day: S.cur.day, time: S.cur.time, tEdited: [...S.cur.tEdited], dismissed: S.cur.dismissed, filter: S.cur.filter } } });
   let dTimer = 0;
-  const saveDraft = () => { clearTimeout(dTimer); dTimer = setTimeout(() => { try { const k = dKey(); if (!(val('wl_dest') || val('wl_guest') || val('wl_notes') || S.anchors.length)) return; if (S.dk && S.dk !== k) localStorage.removeItem(S.dk); S.dk = k; localStorage.setItem(k, JSON.stringify(snapshot())); } catch { /* storage unavailable: the cockpit still works */ } }, 350); };
+  const saveDraft = () => { clearTimeout(dTimer); dTimer = setTimeout(() => { try { const k = dKey(); if (!(val('wl_dest') || val('wl_guest') || val('wl_notes') || S.anchors.length)) return; if (S.dk && S.dk !== k) localStorage.removeItem(S.dk); S.dk = k; localStorage.setItem(k, JSON.stringify(snapshot())); const sv = $('#wl-saved'); if (sv) sv.textContent = `Saved ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; } catch { /* storage unavailable: the cockpit still works */ } }, 350); };
   const loadDraft = () => { try { return JSON.parse(localStorage.getItem(`wl_draft_${presetClient || 'active'}`) || 'null'); } catch { return null; } };
   const resetDraft = () => { clearTimeout(dTimer); try { localStorage.removeItem(S.dk || dKey()); } catch { /* ignore */ } m.close?.(); setTimeout(() => openWellness(presetClient), 300); };
   const d0 = loadDraft();
@@ -954,6 +1014,19 @@ export function openWellness(presetClient) {
     tip.style.left = `${cell.offsetLeft + cell.offsetWidth / 2}px`; tip.style.top = `${cell.offsetTop}px`; grid.append(tip);
   });
   f.addEventListener('pointerout', (e) => { if (!e.relatedTarget?.closest?.('#wl-cal [data-cd]')) clearPreview(); });
+  // drag a block along the day track (15 min snap); arrow keys nudge the focused block
+  const commitMove = (b, to) => { const from = b.dataset.tt; if (to === from || !moveItem(b.dataset.tkey, b.dataset.tdate, to)) return false; toast(`Moved to ${to}`); paintFlow(); paintCur(); return true; };
+  f.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.wl-tb.drag'); if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const lane = b.parentElement, W = lane.getBoundingClientRect().width, a0 = mins(b.dataset.tt), x0 = e.clientX; let moved = false, to = b.dataset.tt;
+    b.setPointerCapture?.(e.pointerId);
+    const mv = (ev) => { const dx = ev.clientX - x0; if (!moved && Math.abs(dx) < 4) return; moved = true; b.classList.add('moving'); to = fmtT(Math.max(T0, Math.min(T1 - 15, Math.round((a0 + (dx / W) * (T1 - T0)) / 15) * 15))); b.style.transform = `translateX(${dx}px)`; b.dataset.nt = to; };
+    const up = () => { b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); if (moved) { suppressTrackClick = true; setTimeout(() => { suppressTrackClick = false; }, 0); if (!commitMove(b, to)) paintFlow(); } };
+    b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  });
+  let suppressTrackClick = false;
+  f.addEventListener('click', (e) => { if (suppressTrackClick && e.target.closest('.wl-tb')) { e.stopPropagation(); e.preventDefault(); } }, true);
+  f.addEventListener('keydown', (e) => { const b = e.target.closest?.('.wl-tb.drag'); if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return; e.preventDefault(); const to = fmtT(Math.max(T0, Math.min(T1 - 15, mins(b.dataset.tt) + (e.key === 'ArrowRight' ? 15 : -15)))); const key = b.dataset.tkey, date = b.dataset.tdate; if (commitMove(b, to)) f.querySelector(`.wl-tb[data-tkey="${CSS.escape(key)}"]`)?.focus(); });
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); setStatus('idle', 'Waiting for the call brief'); paintQs();
