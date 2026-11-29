@@ -1,0 +1,81 @@
+// Карта интересов гостя: из заметок, цели, тегов и ответов раскладывает услышанное по областям (темп, спа, культура, еда…),
+// показывает пробелы и собирает поисковые запросы. Без ИИ и сети: чистые функции, работают мгновенно и бесплатно.
+export const FACETS = [
+  { key: 'pace', label: 'Pace & energy', ask: 'How full should the days feel?', opts: ['Unhurried', 'Balanced', 'Packed', 'Spontaneous'] },
+  { key: 'dining', label: 'Dining', ask: 'What do you love to eat right now?', opts: ['Michelin', 'Japanese / Asian', 'Mediterranean / seafood', 'Steakhouse', 'Plant-forward', 'Hidden local gem'] },
+  { key: 'wellness', label: 'Spa & body', ask: 'What restores you most?', opts: ['Deep-tissue', 'Thermal / hammam', 'Facial & skin', 'Yoga / Pilates', 'Sound / float'] },
+  { key: 'culture', label: 'City & culture', ask: 'Beyond rest, what draws you to the city?', opts: ['Art & museums', 'Architecture', 'Hidden quarters', 'Ateliers & shopping', 'History'] },
+  { key: 'vibe', label: 'Atmosphere', ask: 'Lively or discreet?', opts: ['Intimate & private', 'High-energy', 'Quiet & discreet', 'Authentic local', 'Family-friendly'] },
+  { key: 'active', label: 'Active & outdoors', ask: 'Any movement or outdoors you enjoy?', opts: ['Sea & boats', 'Golf', 'Hiking', 'Cycling', 'Running', 'Tennis / padel'] },
+  { key: 'avoid', label: 'Avoid', ask: 'Anything to steer clear of?', opts: ['Crowds', 'Alcohol', 'Early starts', 'Long transfers', 'Heat'] },
+  { key: 'own', label: 'In their words', ask: 'The one thing this trip must give you?', opts: [] },
+];
+// [область, значение, регулярка] — значения совпадают с вариантами выше; RU и EN
+const LEX = [
+  ['pace', 'Unhurried', /unhurried|slow|relax|no rush|не спеш|медленн|спокойн|отдохн|расслаб/],
+  ['pace', 'Balanced', /balanced|2 balanced|умеренн|сбалансир/],
+  ['pace', 'Packed', /packed|busy schedule|see everything|максимум|насыщенн|много успеть/],
+  ['pace', 'Spontaneous', /spontaneous|flexible|по настроению|без плана|спонтанн/],
+  ['dining', 'Michelin', /michelin|fine dining|мишлен|высокая кухня/],
+  ['dining', 'Japanese / Asian', /japanese|sushi|omakase|nobu|zuma|asian|thai|япон|суши|азиат/],
+  ['dining', 'Mediterranean / seafood', /seafood|mediterranean|fish|oyster|морепродукт|рыб|устриц|средиземн/],
+  ['dining', 'Steakhouse', /steak|grill|beef|стейк|гриль|мяс/],
+  ['dining', 'Plant-forward', /vegan|vegetarian|plant|clean eating|веган|вегетариан|растительн/],
+  ['dining', 'Hidden local gem', /hidden gem|local gem|hole in the wall|insider|локальн|скрыт[а-яё]+ мест|не туристическ/],
+  ['wellness', 'Deep-tissue', /deep.?tissue|sports massage|massage|массаж|глубок/],
+  ['wellness', 'Thermal / hammam', /thermal|sauna|hammam|steam|баня|хаммам|сауна|термальн/],
+  ['wellness', 'Facial & skin', /facial|skin ?care|skin|beauty|лицо|уход за кожей|косметолог/],
+  ['wellness', 'Yoga / Pilates', /yoga|pilates|йога|пилатес/],
+  ['wellness', 'Sound / float', /sound (?:bath|healing)|float|cryo|звуков|флоатинг/],
+  ['culture', 'Art & museums', /museum|gallery|\bart\b|exhibit|музе|галере|искусств|выставк/],
+  ['culture', 'Architecture', /architect|design district|архитектур/],
+  ['culture', 'Hidden quarters', /hidden quarter|old town|backstreet|neighbou?rhood|старый город|кварталы/],
+  ['culture', 'Ateliers & shopping', /shopping|atelier|boutique|gift|jewel|шопинг|бутик|ателье|подарк/],
+  ['culture', 'History', /history|historic|heritage|castle|palace|истори|замок|дворец/],
+  ['vibe', 'Intimate & private', /intimate|private|romantic|couple|honeymoon|anniversary|приватн|романтич|вдвоем|вдвоём|годовщин/],
+  ['vibe', 'High-energy', /high.?energy|lively|buzz|party|nightlife|энергичн|тусов|ночн[а-яё]+ жизн/],
+  ['vibe', 'Quiet & discreet', /quiet|discreet|low.?key|calm|тихо|тихий|уединён|уединен|незаметн/],
+  ['vibe', 'Authentic local', /authentic|local life|like a local|аутентичн|как местн/],
+  ['vibe', 'Family-friendly', /kids?|children|family|stroller|дет[иейям]|семь|коляск/],
+  ['active', 'Sea & boats', /\bsea\b|boat|yacht|sail|diving|swim|beach|snorkel|море|яхт|парус|дайвинг|плаван|пляж/],
+  ['active', 'Golf', /golf|гольф/],
+  ['active', 'Hiking', /hik(?:e|ing)|trek|mountain|поход|горы|трекинг/],
+  ['active', 'Cycling', /cycl|\bbike\b|велосипед|велопрогул/],
+  ['active', 'Running', /running|\brun\b|jogging|marathon|бег\b|пробежк|марафон/],
+  ['active', 'Tennis / padel', /tennis|padel|теннис|падел/],
+  ['avoid', 'Crowds', /no crowds|avoid crowds|crowd[- ]?averse|hates? crowds|толп|без людей/],
+  ['avoid', 'Alcohol', /no alcohol|non.?alcoholic|doesn'?t drink|sober|без алкогол|не пьёт|не пьет|безалкогол/],
+  ['avoid', 'Early starts', /no early|late riser|not a morning|не любит рано|рано не|поздно встаёт|поздно встает/],
+  ['avoid', 'Long transfers', /long transfers?|hates? driving|car sick|укачива|долг[а-яё]+ дорог/],
+  ['avoid', 'Heat', /too hot|hates? heat|avoid heat|не переносит жар|жару не/],
+];
+const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+export const keyOf = (facet, v) => `${facet}|${v}`;
+
+// text — всё сказанное (заметки, цель, теги, ответы); on/off — ручные отметки и скрытые услышанные пункты (Set ключей)
+export function buildMap({ text = '', allergies = [], goal = '', on = new Set(), off = new Set() } = {}) {
+  const t = String(text || '').toLowerCase(), heard = new Map();
+  for (const [f, v, rx] of LEX) if (rx.test(t)) heard.set(keyOf(f, v), { facet: f, v });
+  for (const a of allergies) { const v = `No ${clean(a).slice(0, 24)}`; if (clean(a)) heard.set(keyOf('avoid', v), { facet: 'avoid', v }); }
+  const g = clean(goal).slice(0, 80); if (g) heard.set(keyOf('own', g), { facet: 'own', v: g });
+  const facets = FACETS.map((F) => {
+    const items = [];
+    for (const [k, h] of heard) if (h.facet === F.key && !off.has(k)) items.push({ v: h.v, key: k, src: on.has(k) ? 'tapped' : 'heard' });
+    for (const k of on) { const [f, ...r] = k.split('|'); const v = r.join('|'); if (f === F.key && !items.some((i) => i.key === k)) items.push({ v, key: k, src: 'tapped' }); }
+    return { ...F, items, gap: !items.length };
+  });
+  const filled = facets.filter((f) => !f.gap).length, next = facets.find((f) => f.gap && f.opts.length) || facets.find((f) => f.gap) || null;
+  return { facets, filled, total: facets.length, next };
+}
+
+// поисковые запросы под места и занятия; имени гостя здесь нет
+export function searchQueries(map, dest = '') {
+  const d = clean(dest), get = (k) => map.facets.find((f) => f.key === k)?.items.map((i) => i.v) || [], out = [];
+  const vibe = get('vibe')[0] || '', push = (facet, q) => { const s = clean(q); if (s && !out.some((o) => o.q === s)) out.push({ facet, q: s }); };
+  for (const v of get('dining').slice(0, 2)) push('dining', `${v} restaurant ${vibe} ${d}`.replace(/\s*\/\s*/g, ' '));
+  for (const v of get('wellness').slice(0, 2)) push('wellness', `${v} spa treatment ${d}`.replace(/\s*\/\s*/g, ' '));
+  for (const v of get('culture').slice(0, 2)) push('culture', `private ${v} experience ${d}`);
+  for (const v of get('active').slice(0, 2)) push('active', `${v} ${d} luxury`);
+  const avoid = get('avoid').filter((x) => !/^No /.test(x)).slice(0, 2);
+  return out.slice(0, 8).map((o) => ({ ...o, q: avoid.length ? `${o.q} (${avoid.join(', ').toLowerCase()} avoided)` : o.q })).map((o) => ({ ...o, q: o.q.replace(/\s+\(/, ' (') }));
+}

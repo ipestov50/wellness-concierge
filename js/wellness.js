@@ -3,6 +3,7 @@
 // Footer: Gamma prompt, guest email, and 🔗 Live Link (creates client/trip/requests and the guest portal link).
 // The guest's name never goes to the AI (the server fills it in after the model answers).
 import { api } from './api.js';
+import { buildMap, searchQueries, keyOf } from './interests.js';
 import { esc, toast, openModal } from './ui.js';
 import { state, byId, save, patchLocal } from './data.js';
 import { getSupabase } from './supabase.js';
@@ -65,7 +66,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -102,6 +103,7 @@ export function openWellness(presetClient) {
       <div class="wl-ready" id="wl-ready" aria-live="polite"></div>
       <div class="wl-rtabs" role="tablist" aria-label="Cockpit sections"><i class="wl-rind" aria-hidden="true"></i>
         <button type="button" role="tab" id="rt-disc" data-rtab="disc" aria-selected="true" aria-controls="rp-disc"><span>Discovery</span></button>
+        <button type="button" role="tab" id="rt-map" data-rtab="map" aria-selected="false" aria-controls="rp-map"><span>Interests</span><b class="tnum" id="rt-map-n"></b></button>
         <button type="button" role="tab" id="rt-capt" data-rtab="capt" aria-selected="false" aria-controls="rp-capt"><span>Captured</span><b class="tnum" id="rt-capt-n"></b></button>
         <button type="button" role="tab" id="rt-cur" data-rtab="cur" aria-selected="false" aria-controls="rp-cur"><span>Curate &amp; Export</span><b class="tnum" id="rt-cur-n"></b></button></div>
       <div class="wl-rpane" id="rp-disc" role="tabpanel" aria-labelledby="rt-disc">
@@ -110,6 +112,7 @@ export function openWellness(presetClient) {
         <div class="wl-stepper" id="wl-stepper" role="group" aria-label="Discovery stages"></div>
         <div class="wl-qs" id="wl-qs"></div>
       </div>
+      <div class="wl-rpane" id="rp-map" role="tabpanel" aria-labelledby="rt-map" hidden><section class="wl-map" id="wl-map" aria-label="Interest map"></section></div>
       <div class="wl-rpane" id="rp-capt" role="tabpanel" aria-labelledby="rt-capt" hidden><section class="wl-capt" id="wl-capt" aria-label="Captured brief"></section></div>
       <div class="wl-rpane" id="rp-cur" role="tabpanel" aria-labelledby="rt-cur" hidden>
         <section class="wl-cur" id="wl-cur" aria-label="Curated suggestions"></section>
@@ -851,11 +854,29 @@ export function openWellness(presetClient) {
     } catch (e) { if (e.name === 'AbortError') return; Object.assign(S.deck, { status: 'failed', err: DECK_ERR[e.message] || 'Could not start Gamma — please retry.' }); paintDeck(); }
   };
 
+  // ---------- Interests: everything heard on the call, sorted by area; gaps show the next question; one tap fills an area ----------
+  const heardText = () => [val('wl_notes'), val('wl_goal'), [...S.tags].join(' '), S.occasion, answered().map((a) => a.answer).join(' . ')].join(' . ');
+  const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off });
+  const paintMap = () => {
+    const box = f.querySelector('#wl-map'); if (!box) return;
+    const mp = mapData(), qs = searchQueries(mp, val('wl_dest')), ae = document.activeElement;
+    const badge = f.querySelector('#rt-map-n'); if (badge) badge.textContent = mp.filled ? `(${mp.filled}/${mp.total})` : '';
+    if (S.rtab !== 'map' || (ae && ae.id === 'wl-imap-own' && ae.value)) return;
+    const chip = (F, v, it) => `<button type="button" class="wl-mc${it ? ' on' : ''}${it?.src === 'heard' ? ' heard' : ''}" data-imap="${esc(keyOf(F.key, v))}" aria-pressed="${!!it}">${esc(v)}${it?.src === 'heard' ? '<i aria-hidden="true"> ✦</i>' : ''}</button>`;
+    const rows = mp.facets.map((F) => `<div class="wl-mf${F.gap ? ' gap' : ''}${mp.next === F ? ' next' : ''}"><div class="wl-mfh"><b>${esc(F.label)}</b>${F.gap ? `<span>${mp.next === F ? 'Ask next · ' : ''}${esc(F.ask)}</span>` : '<i aria-hidden="true">✓</i>'}</div>
+      <div class="wl-chips">${F.opts.map((o) => chip(F, o, F.items.find((i) => i.v === o))).join('')}${F.items.filter((i) => !F.opts.includes(i.v)).map((i) => chip(F, i.v, i)).join('')}</div>${F.key === 'own' ? '<input type="text" id="wl-imap-own" class="wq-input" maxlength="80" placeholder="Add in the guest’s own words, press Enter" autocomplete="off" enterkeyhint="done" aria-label="Add an interest in the guest’s own words">' : ''}</div>`).join('');
+    const focusKey = S.mapFocus; S.mapFocus = '';
+    box.innerHTML = `<div class="wl-mh"><b>${mp.filled} of ${mp.total} areas covered</b><span class="wl-mbar" aria-hidden="true"><i style="width:${Math.round((mp.filled / mp.total) * 100)}%"></i></span></div>
+      <p class="wl-mhint">✦ heard in your notes and answers · tap a chip to add it, tap again to remove</p>${rows}
+      <div class="wl-mq"><div class="wl-mfh"><b>Search queries</b>${qs.length ? '<button type="button" class="wl-pill" data-imap-copy>Copy all</button>' : ''}</div>${qs.length ? `<ul>${qs.map((x) => `<li>${esc(x.q)}</li>`).join('')}</ul>` : `<p class="wl-empty small">${val('wl_dest') ? 'Tap a few interests above to get ready-made searches.' : 'Add a destination and a few interests to get ready-made searches.'}</p>`}</div>`;
+    if (focusKey) [...box.querySelectorAll('[data-imap]')].find((b) => b.dataset.imap === focusKey)?.focus();
+  };
   const paintTabs = () => {
-    const tabs = ['disc', 'capt', 'cur'];
+    const tabs = ['disc', 'map', 'capt', 'cur'];
     tabs.forEach((k) => { const on = S.rtab === k; $(`#rt-${k}`).setAttribute('aria-selected', String(on)); $(`#rp-${k}`).hidden = !on; });
     const i = tabs.indexOf(S.rtab); $('.wl-rtabs').style.setProperty('--i', i);
     const nCap = answered().length, nInc = S.cur.included.size;
+    paintMap();
     $('#rt-capt-n').textContent = nCap ? `(${nCap})` : ''; $('#rt-cur-n').textContent = nInc ? `(${nInc})` : '';
   };
   const showTab = (k) => { S.rtab = k; paintTabs(); };
@@ -914,6 +935,12 @@ export function openWellness(presetClient) {
   // ---------- events (delegated on the form) ----------
   f.addEventListener('click', async (e) => {
     const t = e.target;
+    const im = t.closest('[data-imap]'); if (im) {
+      const k = im.dataset.imap, { on, off } = S.imap, shown = im.getAttribute('aria-pressed') === 'true';
+      if (shown) { on.delete(k); if (im.classList.contains('heard')) off.add(k); } else { on.add(k); off.delete(k); }
+      S.mapFocus = k; paintMap(); return saveDraft();
+    }
+    if (t.closest('[data-imap-copy]')) { const q = searchQueries(mapData(), val('wl_dest')).map((x) => x.q).join('\n'); try { await navigator.clipboard.writeText(q); toast('Copied ✓'); } catch { toast('Copy failed'); } return; }
     const rt = t.closest('[data-rtab]'); if (rt) return showTab(rt.dataset.rtab);
     const pk = t.closest('[data-pick]'); if (pk) return openCal(pk.dataset.pick);
     const cd = t.closest('[data-cd]'); if (cd) return pickDay(cd.dataset.cd);
@@ -1000,6 +1027,7 @@ export function openWellness(presetClient) {
     }
   });
   f.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'wl-imap-own') { e.preventDefault(); const v = e.target.value.replace(/\s+/g, ' ').trim().slice(0, 80); if (v) { S.imap.on.add(keyOf('own', v)); e.target.value = ''; paintMap(); saveDraft(); f.querySelector('#wl-imap-own')?.focus(); } return; }
     if (e.key === 'Escape' && S.cal.open) { e.stopPropagation(); e.preventDefault(); S.cal.open = false; paintCal(); f.querySelector(`[data-pick="${S.cal.field}"]`)?.focus(); return; }
     if (e.key === 'Enter' && e.target.dataset?.ctime) { e.preventDefault(); e.target.blur(); return; }
     if (e.key === 'Enter' && e.target.classList?.contains('wq-input')) { e.preventDefault(); if (e.target.hasAttribute('data-note-in')) saveNote(e.target.dataset.id, e.target.value); else answer(e.target.dataset.id, e.target.value); }
@@ -1013,7 +1041,7 @@ export function openWellness(presetClient) {
   const FIELDS = ['wl_client', 'wl_guest', 'wl_dest', 'wl_from', 'wl_to', 'wl_goal', 'wl_notes', 'wl_ages', 'wl_arr_time', 'wl_dep_time'];
   const dKey = () => `wl_draft_${clientId() || val('wl_guest').toLowerCase() || 'active'}`;
   const snapshot = () => ({ v: 1, at: Date.now(), fields: Object.fromEntries(FIELDS.map((n) => [n, f.elements[n]?.value || ''])), early: early(),
-    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, afDismissed: [...S.af.dismissed], active: S.active, rtab: S.rtab,
+    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, afDismissed: [...S.af.dismissed], active: S.active, rtab: S.rtab, imap: { on: [...S.imap.on], off: [...S.imap.off] },
       steps: Object.fromEntries(Object.entries(S.steps).map(([k, v]) => [k, { state: v.state, qs: v.qs, q3Locked: v.q3Locked }])), xfer: [...S.xfer],
       cur: { items: S.cur.items, included: [...S.cur.included], day: S.cur.day, time: S.cur.time, tEdited: [...S.cur.tEdited], dismissed: S.cur.dismissed, filter: S.cur.filter } } });
   let dTimer = 0;
@@ -1025,7 +1053,7 @@ export function openWellness(presetClient) {
     try {
       for (const [n, v] of Object.entries(d0.fields)) { if (f.elements[n] && v) { f.elements[n].value = v; const vis = f.elements[`f-${n}`] || document.getElementById(`f-${n}`); if (vis && vis !== f.elements[n]) vis.value = v; } }
       f.elements.wl_early.checked = !!d0.early;
-      const r = d0.S; Object.assign(S, { occasion: r.occasion || '', hotel: r.hotel || '', hotelName: r.hotelName || '', favRest: r.favRest || '', luggage: r.luggage || '', anchors: r.anchors || [], tags: new Set(r.tags || []), dur: r.dur || null, adults: r.adults || 1, kids: r.kids || 0, signals: r.signals || null, active: r.active || '', rtab: r.rtab || 'disc', xfer: new Map(r.xfer || []) });
+      const r = d0.S; Object.assign(S, { occasion: r.occasion || '', hotel: r.hotel || '', hotelName: r.hotelName || '', favRest: r.favRest || '', luggage: r.luggage || '', anchors: r.anchors || [], tags: new Set(r.tags || []), dur: r.dur || null, adults: r.adults || 1, kids: r.kids || 0, signals: r.signals || null, active: r.active || '', rtab: r.rtab || 'disc', imap: { on: new Set(r.imap?.on || []), off: new Set(r.imap?.off || []) }, xfer: new Map(r.xfer || []) });
       for (const [k, v] of Object.entries(r.steps || {})) if (S.steps[k]) Object.assign(S.steps[k], { state: v.state, qs: v.qs || [], q3Locked: !!v.q3Locked });
       Object.assign(S.cur, { items: r.cur.items || [], included: new Set(r.cur.included), day: r.cur.day || {}, time: r.cur.time || {}, tEdited: new Set(r.cur.tEdited), dismissed: r.cur.dismissed || [], filter: r.cur.filter || 'all' });
       f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));

@@ -3810,8 +3810,8 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 /* Wellness: compact 3-tab right cockpit, sticky action bar, 2-column curated grid, tabbed output viewer */
 .cl-scroll { scrollbar-gutter: stable; }
 .wl-right { box-sizing: border-box; max-width: 100%; padding: 14px 20px 0 16px; display: flex; flex-direction: column; min-width: 0; }
-.wl-rtabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px; margin-bottom: 14px; border-radius: 999px; background: var(--tp-card); --i: 0; }
-.wl-rind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 14px) / 3); border-radius: 999px; background: var(--tp-acc); transform: translateX(calc(var(--i, 0) * (100% + 2px))); transition: transform .4s var(--tp-out); pointer-events: none; }
+.wl-rtabs { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 4px; margin-bottom: 14px; border-radius: 999px; background: var(--tp-card); --i: 0; }
+.wl-rind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 14px) / 4); border-radius: 999px; background: var(--tp-acc); transform: translateX(calc(var(--i, 0) * (100% + 2px))); transition: transform .4s var(--tp-out); pointer-events: none; }
 .wl-rtabs button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--tp-mut); font: 600 13px/1.1 var(--f-body); cursor: pointer; transition: color .25s; min-width: 0; }
 .wl-rtabs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wl-rtabs button b { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -4298,3 +4298,25 @@ body.is-standalone-cockpit .ov.wl { padding: 0; animation: none; -webkit-backdro
 body.is-standalone-cockpit .ov.wl .dlg { width: 100vw; max-width: none; min-height: 100vh; margin: 0; border-radius: 0; box-shadow: none; animation: none; padding-bottom: 20px; }
 body.is-standalone-cockpit .ov.wl .dlg::before { display: none; }
 body.is-standalone-cockpit .ov.wl #x { display: none !important; }
+
+/* Interests tab: карта интересов гостя */
+.wl-map { display: grid; gap: 12px; }
+.wl-mh { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--tp-ink); }
+.wl-mbar { flex: 1; height: 6px; border-radius: 999px; background: rgba(31, 94, 84, .14); overflow: hidden; }
+.wl-mbar i { display: block; height: 100%; background: #1F5E54; border-radius: inherit; transition: width .3s ease; }
+.wl-mhint { margin: 0; font-size: 12.5px; color: var(--tp-mut); }
+.wl-mf { padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .08); }
+.wl-mf.gap { box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .08), inset 3px 0 0 rgba(31, 94, 84, .25); }
+.wl-mf.next { box-shadow: inset 0 0 0 1.5px #1F5E54; background: rgba(31, 94, 84, .06); }
+.wl-mfh { color: var(--tp-ink); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+.wl-mfh span { color: var(--tp-mut); font-size: 12.5px; text-align: right; }
+.wl-mfh i { color: #1F5E54; font-style: normal; }
+.wl-mc { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--tp-well); color: var(--tp-ink); font: 600 13px/1 var(--f-body); cursor: pointer; transition: background .15s ease, color .15s ease; }
+.wl-mc:hover { background: rgba(31, 94, 84, .14); }
+.wl-mc[aria-pressed="true"] { background: #1F5E54; color: #FAF9F6; }
+.wl-mc.heard i { font-style: normal; opacity: .8; }
+.wl-mc:focus-visible { outline: 2px solid #1F5E54; outline-offset: 2px; }
+.wl-mf #wl-imap-own { margin-top: 10px; width: 100%; }
+.wl-mq ul { margin: 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; color: var(--tp-ink); }
+@media (max-width: 767px) { .wl-mc { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .wl-mbar i, .wl-mc { transition: none; } }
