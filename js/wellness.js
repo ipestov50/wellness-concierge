@@ -66,7 +66,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { petManual: '', imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { an: { busy: false, res: null, err: '', at: '' }, petManual: '', imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -107,7 +107,7 @@ export function openWellness(presetClient) {
         <button type="button" role="tab" id="rt-capt" data-rtab="capt" aria-selected="false" aria-controls="rp-capt"><span>Captured</span><b class="tnum" id="rt-capt-n"></b></button>
         <button type="button" role="tab" id="rt-cur" data-rtab="cur" aria-selected="false" aria-controls="rp-cur"><span>Curate &amp; Export</span><b class="tnum" id="rt-cur-n"></b></button></div>
       <div class="wl-rpane" id="rp-disc" role="tabpanel" aria-labelledby="rt-disc">
-        <details class="wl-flowd" id="wl-flowd"><summary><span>${T.flow}</span><span class="wl-range tnum" id="wl-range"></span></summary><div id="wl-flow"></div></details>
+        <details class="wl-flowd" id="wl-flowd"><summary><span>${T.flow}</span><span class="wl-range tnum" id="wl-range"></span></summary><div class="wl-fa"><button type="button" class="wl-an" id="wl-analyze" aria-describedby="wl-audit"><span class="wl-an-bm" aria-hidden="true"></span><span class="wl-an-in">✦ Analyze</span></button><span class="wl-fa-h">Jarvis checks timing, clashes and gaps</span></div><div class="wl-audit" id="wl-audit" aria-live="polite"></div><div id="wl-flow"></div></details>
         <div class="wl-qh"><h3>${T.qh}</h3><span class="wl-sync" id="wl-sync" role="status" aria-live="polite"><i aria-hidden="true"></i><span></span></span></div>
         <div class="wl-stepper" id="wl-stepper" role="group" aria-label="Discovery stages"></div>
         <div class="wl-qs" id="wl-qs"></div>
@@ -379,6 +379,30 @@ export function openWellness(presetClient) {
     const ok = checks.filter((c) => c[1]).length, p = Math.round((ok / checks.length) * 100), miss = checks.filter((c) => !c[1]);
     el.style.setProperty('--p', p);
     el.innerHTML = `<div class="wl-ring" aria-hidden="true"><b class="tnum">${p}</b></div><div class="wl-rdy"><span class="wl-rdt">Call readiness · <span class="tnum">${ok}/${checks.length}</span></span>${miss.length ? `<span class="wl-rdm">${miss.slice(0, 4).map((c) => `<button type="button" data-ready="${esc(c[2])}">○ ${esc(c[0])}</button>`).join('')}${miss.length > 4 ? `<small class="tnum">+${miss.length - 4}</small>` : ''}</span>` : '<span class="wl-rdm ok">All set — generate when you are ready ✦</span>'}</div>`;
+  };
+  // ---------- ✦ Analyze: Jarvis audit of the live trip flow (timing risks, clashes, enhancements) ----------
+  const auditBody = () => {
+    const tl = flowItems().map((r) => ({ date: r.date, label: r.title, items: r.it.filter((x) => x[2] !== 'slot').map((x) => ({ time: x[0], what: x[1], kind: x[2], note: x[5] || '' })), openWindows: r.it.filter((x) => x[2] === 'slot').map((x) => x[1]) }));
+    const approved = [...buildPlan(false).values()].filter((x) => x.kind === 'included').map((x) => ({ kind: x.suggestionKind, title: x.title, venueName: x.venueName, date: x.date, time: x.time }));
+    const { guestName, ...rest } = payload(); // the guest's name never leaves the browser
+    return { ...rest, kind: 'analyze', timeline: tl, approvedSuggestions: approved, attachedTransfers: xferAnswers().map((x) => x.answer), openWindows: openWindows().map((w) => `${w.name} (${w.from} – ${w.to})`), injuriesOrSensitivities: ansOf('wellness', 2), interests: interestsCtx() };
+  };
+  const paintAudit = () => {
+    const box = f.querySelector('#wl-audit'), a = S.an; if (!box) return;
+    if (!a.res && !a.err) { box.innerHTML = ''; return; }
+    if (a.err) { box.innerHTML = `<p class="wl-au-err" role="alert">${esc(a.err)}</p>`; return; }
+    const r = a.res, n = r.conflicts.length;
+    box.innerHTML = `<div class="wl-au ${r.status === 'clear' ? 'ok' : 'bad'}"><div class="wl-au-h"><b>${n ? `${n} ${n === 1 ? 'conflict' : 'conflicts'} to resolve` : '✓ Itinerary is clear'}</b><span class="tnum">Audited ${esc(a.at)}</span></div>
+      ${n ? `<ul class="wl-au-c">${r.conflicts.map((c) => `<li class="${c.severity}"><span class="wl-au-s">${c.severity === 'high' ? 'High' : 'Medium'}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></li>`).join('')}</ul>` : ''}
+      ${r.enhancements.length ? `<div class="wl-au-eh">Enhancements</div><ul class="wl-au-e">${r.enhancements.map((e) => `<li><b>${esc(e.slot)}</b><p>${esc(e.suggestion)}</p></li>`).join('')}</ul>` : ''}</div>`;
+  };
+  const runAnalyze = async () => {
+    const a = S.an; if (a.busy) return;
+    if (!val('wl_dest') || !arrival() || !departure()) { toast('Add a destination and trip dates first'); return; }
+    a.busy = true; a.err = ''; setAnalyzeUI(); const ctrl = new AbortController(); a.ctrl = ctrl;
+    try { a.res = await api('wellness-analyze', auditBody(), { signal: ctrl.signal }); a.at = hm(); }
+    catch (e) { if (e?.name === 'AbortError') return; a.res = null; a.err = e?.message === 'rate_limited' ? 'Gemini limit reached. Try again in a moment.' : 'Could not run the audit. Tap ✦ Analyze to retry.'; }
+    finally { a.busy = false; setAnalyzeUI(); paintAudit(); }
   };
   const paintFlow = () => {
     const rows = flowItems(), box = $('#wl-flow');
@@ -883,6 +907,7 @@ export function openWellness(presetClient) {
   // ---------- Interests: everything heard on the call, sorted by area; gaps show the next question; one tap fills an area ----------
   const heardText = () => [val('wl_notes'), val('wl_goal'), [...S.tags].join(' '), S.occasion, answered().map((a) => a.answer).join(' . ')].join(' . ');
   const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off, pet: petInfo() });
+  let setAnalyzeUI = () => {};
   const paintMap = () => {
     const box = f.querySelector('#wl-map'); if (!box) return;
     const mp = mapData(), qs = searchQueries(mp, val('wl_dest')), ae = document.activeElement;
@@ -962,6 +987,7 @@ export function openWellness(presetClient) {
   // ---------- events (delegated on the form) ----------
   f.addEventListener('click', async (e) => {
     const t = e.target;
+    if (t.closest('#wl-analyze')) return runAnalyze();
     const pm = t.closest('[data-petm]'); if (pm) { const kind = pm.dataset.petm; S.petManual = petInfo()?.kind === kind && !S.petManual ? '' : S.petManual === kind ? '' : kind; paintQs(); paintFlow(); return saveDraft(); }
     const im = t.closest('[data-imap]'); if (im) {
       const k = im.dataset.imap, { on, off } = S.imap, shown = im.getAttribute('aria-pressed') === 'true';
@@ -1132,6 +1158,16 @@ export function openWellness(presetClient) {
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); runExtract(); setStatus('idle', 'Waiting for the call brief'); paintQs();
+  { // dual-beam border: two opposite arcs orbit the pill; hover speeds the orbit up, analysing keeps it fast (zero-jump playbackRate)
+    const btn = f.querySelector('#wl-analyze'), bm = btn?.querySelector('.wl-an-bm'), lbl = btn?.querySelector('.wl-an-in');
+    const anim = bm && !calm.matches && bm.animate ? bm.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 4800, iterations: Infinity }) : null;
+    let raf = 0, hover = false;
+    const rateTo = (to) => { if (!anim) return; cancelAnimationFrame(raf); const from = anim.playbackRate, t0 = performance.now(); const step = (now) => { const k = Math.min(1, (now - t0) / 320), e = 1 - (1 - k) * (1 - k); anim.playbackRate = from + (to - from) * e; if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
+    setAnalyzeUI = () => { if (!btn) return; btn.disabled = S.an.busy; btn.setAttribute('aria-busy', String(S.an.busy)); btn.classList.toggle('busy', S.an.busy); lbl.textContent = S.an.busy ? '✦ Analyzing…' : '✦ Analyze'; rateTo(S.an.busy ? 4 : hover ? 3.2 : 1); };
+    btn?.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; hover = true; btn.classList.add('hot'); if (!S.an.busy) rateTo(3.2); });
+    btn?.addEventListener('pointerleave', () => { hover = false; btn.classList.remove('hot'); if (!S.an.busy) rateTo(1); });
+    m.signal.addEventListener?.('abort', () => { cancelAnimationFrame(raf); anim?.cancel(); S.an.ctrl?.abort(); });
+  }
   m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
 }
 

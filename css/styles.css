@@ -4320,3 +4320,31 @@ body.is-standalone-cockpit .ov.wl #x { display: none !important; }
 .wl-mq ul { margin: 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 4px; color: var(--tp-ink); }
 @media (max-width: 767px) { .wl-mc { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .wl-mbar i, .wl-mc { transition: none; } }
+
+/* ✦ Analyze: pill с двумя встречными лучами по рамке (изумруд и янтарь); вращение запускает js (WAAPI), здесь только вид */
+.wl-fa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+.wl-fa-h { font-size: 12.5px; color: var(--tp-mut); }
+.wl-an { position: relative; isolation: isolate; display: inline-flex; align-items: stretch; padding: 1.5px; border: 0; border-radius: 9999px; overflow: hidden; background: #142420; cursor: pointer; transition: transform .25s ease, box-shadow .3s ease; box-shadow: 0 2px 8px -4px rgba(20, 36, 32, .5); -webkit-tap-highlight-color: transparent; }
+.wl-an-bm { position: absolute; left: 50%; top: 50%; width: 320px; height: 320px; margin: -160px 0 0 -160px; z-index: -1; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 6%, #1F5E54 10%, #10B981 20%, transparent 28% 56%, #C87D32 60%, #E09145 70%, transparent 78% 100%); }
+.wl-an-in { position: relative; display: inline-flex; align-items: center; min-height: 41px; padding: 0 20px; border-radius: 9999px; background: linear-gradient(180deg, #1b322d, #142420); color: #fff; font: 600 13px/1 var(--f-body); letter-spacing: .02em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
+.wl-an.hot { transform: translateY(-1px); box-shadow: 0 8px 20px -8px rgba(16, 185, 129, .6), 0 0 0 1px rgba(224, 145, 69, .25); }
+.wl-an:active { transform: translateY(0); }
+.wl-an:focus-visible { outline: 2px solid #10B981; outline-offset: 3px; }
+.wl-an:disabled { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .wl-an { transition: none; } .wl-an-bm { background: linear-gradient(90deg, #10B981, #E09145); } }
+.wl-audit:empty { display: none; }
+.wl-au { margin: 0 0 14px; padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .08); color: var(--tp-ink); }
+.wl-au.ok { box-shadow: inset 0 0 0 1.5px rgba(16, 185, 129, .6); }
+.wl-au-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin-bottom: 10px; font-size: 14px; }
+.wl-au-h span { font-size: 12px; color: var(--tp-mut); }
+.wl-au ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wl-au li { padding: 10px 12px; border-radius: 12px; background: rgba(31, 41, 38, .04); }
+.wl-au li p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; }
+.wl-au-c li { box-shadow: inset 3px 0 0 #E09145; }
+.wl-au-c li.high { box-shadow: inset 3px 0 0 #C0392B; }
+.wl-au-s { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: rgba(224, 145, 69, .2); color: #8a4f12; }
+.wl-au-c li.high .wl-au-s { background: rgba(192, 57, 43, .14); color: #9b2c20; }
+.wl-au-eh { margin: 12px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #1F5E54; }
+.wl-au-e li { box-shadow: inset 3px 0 0 #10B981; }
+.wl-au-err { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(192, 57, 43, .08); color: #9b2c20; font-size: 13.5px; }

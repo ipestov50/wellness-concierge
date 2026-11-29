@@ -5,6 +5,7 @@ import { stopList } from '../js/stoplist.js';
 import discovery from './_discovery.js';
 import gamma from './_gamma.js';
 import curate from './_curate.js';
+import analyze from './_analyze.js';
 // import gammaDeck from './_gammaDeck.js'; // Gamma API is switched off for now (see GAMMA_API in js/wellness.js)
 
 // Категории идеи (для гостя и фильтров) и категории запросов приложения (для заготовки запроса)
@@ -36,10 +37,11 @@ const firstWord = (n) => String(n || '').replace(/\s*\(.*?\)/g, '').trim().split
 export default async function handler(req, res) {
   // Vercel Hobby: не больше 12 функций, поэтому «вопросы для звонка» и «промпт для Gamma» живут за этим же адресом (см. rewrites в vercel.json)
   // тип запроса берём из адреса, из тела и из исходного пути: rewrite на Vercel может не донести ?kind
-  const kind = req.query?.kind || req.body?.kind || (/discovery-questions/.test(req.url || '') ? 'discovery' : /gamma-prompt/.test(req.url || '') ? 'gamma' : '');
+  const kind = req.query?.kind || req.body?.kind || (/discovery-questions/.test(req.url || '') ? 'discovery' : /gamma-prompt/.test(req.url || '') ? 'gamma' : /wellness-analyze/.test(req.url || '') ? 'analyze' : '');
   if (kind === 'discovery') return discovery(req, res);
   if (kind === 'gamma') return gamma(req, res);
   if (kind === 'curate') return curate(req, res);
+  if (kind === 'analyze') return analyze(req, res);
   // if (kind === 'gamma-deck' || /gamma-deck/.test(req.url || '')) return gammaDeck(req, res);
   const auth = await owner(req, res); if (!auth) return;
   const id = String(req.body?.client_id || '');
