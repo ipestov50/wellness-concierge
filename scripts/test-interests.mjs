@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildMap, searchQueries, keyOf, FACETS } from '../js/interests.js';
+import { fixTypos, buildMap, searchQueries, keyOf, FACETS } from '../js/interests.js';
 const items = (m, k) => m.facets.find((f) => f.key === k).items.map((i) => i.v);
 const m = buildMap({ text: 'Loves sushi and omakase, wants a slow pace, deep tissue massage, no crowds. Любит яхты и музеи', allergies: ['Citrus'], goal: 'Reset after a hard year' });
 assert.deepEqual(items(m, 'dining'), ['Japanese / Asian']);
@@ -23,4 +23,13 @@ const q = searchQueries(m, 'Dubai');
 assert.ok(q.length >= 4 && q.every((x) => /Dubai/.test(x.q)));
 assert.ok(q.some((x) => /crowds/i.test(x.q)));
 assert.ok(!q.some((x) => /Citrus/.test(x.q)));
+// опечатки
+const ty = buildMap({ text: 'likes paddel and a masage, musuem, susih, romantc dinner, recieves nothing' });
+assert.ok(items(ty, 'active').includes('Tennis / padel'));
+assert.ok(items(ty, 'wellness').includes('Deep-tissue'));
+assert.ok(items(ty, 'culture').includes('Art & museums'));
+assert.ok(items(ty, 'dining').includes('Japanese / Asian'));
+assert.ok(items(ty, 'vibe').includes('Intimate & private'));
+assert.equal(fixTypos('steam room'), 'steam room'); assert.equal(fixTypos('stack of notes'), 'stack of notes');
+assert.deepEqual(items(buildMap({ text: 'planning a quite evening' }), 'vibe'), []);
 console.log('interests ok');

@@ -49,12 +49,33 @@ const LEX = [
   ['avoid', 'Long transfers', /long transfers?|hates? driving|car sick|укачива|долг[а-яё]+ дорог/],
   ['avoid', 'Heat', /too hot|hates? heat|avoid heat|не переносит жар|жару не/],
 ];
+// опечатки: слово длиннее 4 букв, похожее на слово из словаря (1 ошибка, у длинных 2; первая буква верна), заменяется на словарное
+const VOCAB = ('padel tennis sushi omakase massage seafood mediterranean michelin steak steam vegan vegetarian thermal sauna hammam facial yoga pilates museum gallery exhibit architecture historic heritage palace castle shopping boutique atelier jewelry romantic intimate private discreet quiet unhurried spontaneous packed relaxed crowds alcohol golf hiking trekking cycling running jogging marathon yacht sailing diving snorkel beach swimming mountain family children nightlife authentic anniversary honeymoon асаж массаж хаммам сауна музей галерея яхта гольф теннис падел йога пилатес море веган шопинг бутик романтик спокойно').split(' ');
+// настоящие слова, похожие на словарные: их не «исправляем»
+const VSET = new Set([...VOCAB, 'quite', 'privet', 'diving', 'matter', 'stream', 'steal']);
+function osa(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+export function fixTypos(text) {
+  return String(text || '').toLowerCase().replace(/[a-zа-яё]{5,}/g, (w) => {
+    if (VSET.has(w)) return w;
+    const max = w.length >= 8 ? 2 : 1; let best = '', bd = max + 1;
+    for (const v of VOCAB) { if (v[0] !== w[0] || Math.abs(v.length - w.length) > max) continue; const d = osa(w, v); if (d < bd) { bd = d; best = v; } }
+    return best || w;
+  });
+}
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 export const keyOf = (facet, v) => `${facet}|${v}`;
 
 // text — всё сказанное (заметки, цель, теги, ответы); on/off — ручные отметки и скрытые услышанные пункты (Set ключей)
 export function buildMap({ text = '', allergies = [], goal = '', on = new Set(), off = new Set() } = {}) {
-  const t = String(text || '').toLowerCase(), heard = new Map();
+  const t = fixTypos(text), heard = new Map();
   for (const [f, v, rx] of LEX) if (rx.test(t)) heard.set(keyOf(f, v), { facet: f, v });
   for (const a of allergies) { const v = `No ${clean(a).slice(0, 24)}`; if (clean(a)) heard.set(keyOf('avoid', v), { facet: 'avoid', v }); }
   const g = clean(goal).slice(0, 80); if (g) heard.set(keyOf('own', g), { facet: 'own', v: g });
