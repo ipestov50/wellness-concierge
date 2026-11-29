@@ -7,6 +7,8 @@ import { openBackup, setLastBackupFromSession } from './backup.js';
 import { clearCache } from './api.js';
 import { saveSnapshot, loadSnapshot, clearSnapshot, storedSession, registerSW, warmModules } from './offline.js';
 import './views/requests.js';
+// режим «Wellness Cockpit» (?cockpit=1): без доски, сразу кокпит на весь экран
+if (new URLSearchParams(location.search).get('cockpit') === '1') import('./wellness.js');
 // остальные разделы — по требованию (меньше кода на старте)
 registerLazy('clients', () => import('./views/clients.js'));
 registerLazy('partners', () => import('./views/partners.js'));

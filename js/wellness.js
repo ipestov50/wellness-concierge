@@ -1078,3 +1078,20 @@ export function openWellness(presetClient) {
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); runExtract(); setStatus('idle', 'Waiting for the call brief'); paintQs();
   m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
 }
+
+// Standalone cockpit (?cockpit=1): the desktop "Wellness Cockpit" app opens this page in a frameless window.
+// Loaded from app.js only when the flag is present. Opens the cockpit once data is ready; ESC / × cannot close it.
+if (new URLSearchParams(window.location.search).get('cockpit') === '1') {
+  document.body.classList.add('is-standalone-cockpit');
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    // let the studio and the date picker use ESC for themselves
+    if (document.getElementById('ds-ov') || document.getElementById('wl-cal-fold')?.hasAttribute('inert') === false) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
+  const wait = setInterval(() => {
+    if (!state.loaded) return;
+    clearInterval(wait);
+    openWellness('');
+  }, 250);
+}
