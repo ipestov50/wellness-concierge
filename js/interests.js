@@ -50,7 +50,7 @@ const LEX = [
   ['avoid', 'Heat', /too hot|hates? heat|avoid heat|не переносит жар|жару не/],
 ];
 // опечатки: слово длиннее 4 букв, похожее на слово из словаря (1 ошибка, у длинных 2; первая буква верна), заменяется на словарное
-const VOCAB = ('padel tennis sushi omakase massage seafood mediterranean michelin steak steam vegan vegetarian thermal sauna hammam facial yoga pilates museum gallery exhibit architecture historic heritage palace castle shopping boutique atelier jewelry romantic intimate private discreet quiet unhurried spontaneous packed relaxed crowds alcohol golf hiking trekking cycling running jogging marathon yacht sailing diving snorkel beach swimming mountain family children nightlife authentic anniversary honeymoon асаж массаж хаммам сауна музей галерея яхта гольф теннис падел йога пилатес море веган шопинг бутик романтик спокойно').split(' ');
+const VOCAB = ('padel tennis sushi omakase massage seafood mediterranean michelin steak steam vegan vegetarian thermal sauna hammam facial yoga pilates museum gallery exhibit architecture historic heritage palace castle shopping boutique atelier jewelry romantic intimate private discreet quiet unhurried spontaneous packed relaxed crowds alcohol golf hiking trekking cycling running jogging marathon yacht sailing diving snorkel beach swimming mountain family children nightlife authentic anniversary honeymoon puppy poodle chihuahua labrador retriever pomeranian dachshund spaniel kitten grooming асаж массаж хаммам сауна музей галерея яхта гольф теннис падел йога пилатес море веган шопинг бутик романтик спокойно собака питомец кошка щенок собакой питомцем кошкой').split(' ');
 // настоящие слова, похожие на словарные: их не «исправляем»
 const VSET = new Set([...VOCAB, 'quite', 'privet', 'diving', 'matter', 'stream', 'steal']);
 function osa(a, b) {
@@ -70,16 +70,37 @@ export function fixTypos(text) {
     return best || w;
   });
 }
+// питомец в поездке: ищем в заметках и цели; аллергия на животных, отрицание и «боится» не считаются
+const NOT_PET = /allerg|аллерг|непереносим|afraid|scared|боится|\b(?:no|without|not bringing)\s+(?:pets?|dogs?|cats?)|без\s+(?:питомц|собак|кошк)|не берут/;
+const DOG = /\b(?:dogs?|puppy|pup|corgi|labrador|poodle|chihuahua|bulldog|retriever|husky|pomeranian|spaniel|terrier|dachshund)\b|(?<![а-яё])(?:собак|пес(?![а-яё])|пёс|щен|корги|лабрадор|пудел|чихуахуа|бульдог|хаски|шпиц|йорк|такс)/;
+const CAT = /\b(?:cats?|kitten|kitty)\b|(?<![а-яё])(?:кот(?![а-яё])|кошк|котен|котён|котик)/;
+const PETW = /\bpets?\b|(?<![а-яё])(?:питом|животн)/;
+export function petOf(text) {
+  for (const sent of fixTypos(text).split(/[.;\n!?]+/)) {
+    if (!sent.trim() || NOT_PET.test(sent)) continue;
+    if (DOG.test(sent)) return { kind: 'dog', word: 'dog' };
+    if (CAT.test(sent)) return { kind: 'cat', word: 'cat' };
+    if (PETW.test(sent)) return { kind: 'pet', word: 'pet' };
+  }
+  return null;
+}
+const PET_FACET = { key: 'pet', label: 'Pet', ask: 'How should we look after your pet?', opts: ['Pet-friendly stay', 'Special diet', 'Pet-sitter / daycare', 'Grooming & vet on call'] };
+const PET_LEX = [['Pet-friendly stay', /pet.?friendly|dog.?friendly|cat.?friendly/], ['Special diet', /raw food|grain.?free|special diet|sensitive stomach|корм/], ['Pet-sitter / daycare', /pet.?sitter|dog.?walker|daycare|догситтер|выгул/], ['Grooming & vet on call', /groom|\bvet\b|ветеринар|груминг/]];
+// какие значения карты «слышит» один вариант ответа: так подсвечиваются варианты, уже названные гостем
+const CK = new Map();
+export function chipKeys(chip) { if (!CK.has(chip)) CK.set(chip, new Set(buildMap({ text: chip }).facets.flatMap((f) => f.items.map((i) => i.key)))); return CK.get(chip); }
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 export const keyOf = (facet, v) => `${facet}|${v}`;
 
 // text — всё сказанное (заметки, цель, теги, ответы); on/off — ручные отметки и скрытые услышанные пункты (Set ключей)
-export function buildMap({ text = '', allergies = [], goal = '', on = new Set(), off = new Set() } = {}) {
+export function buildMap({ text = '', allergies = [], goal = '', on = new Set(), off = new Set(), pet = null } = {}) {
   const t = fixTypos(text), heard = new Map();
   for (const [f, v, rx] of LEX) if (rx.test(t)) heard.set(keyOf(f, v), { facet: f, v });
   for (const a of allergies) { const v = `No ${clean(a).slice(0, 24)}`; if (clean(a)) heard.set(keyOf('avoid', v), { facet: 'avoid', v }); }
+  if (pet) { heard.set(keyOf('pet', `Travelling with a ${pet.word}`), { facet: 'pet', v: `Travelling with a ${pet.word}` }); for (const [v, rx] of PET_LEX) if (rx.test(t)) heard.set(keyOf('pet', v), { facet: 'pet', v }); }
   const g = clean(goal).slice(0, 80); if (g) heard.set(keyOf('own', g), { facet: 'own', v: g });
-  const facets = FACETS.map((F) => {
+  const list = pet ? [...FACETS.slice(0, -1), { ...PET_FACET, ask: `How should we look after your ${pet.word}?` }, FACETS[FACETS.length - 1]] : FACETS;
+  const facets = list.map((F) => {
     const items = [];
     for (const [k, h] of heard) if (h.facet === F.key && !off.has(k)) items.push({ v: h.v, key: k, src: on.has(k) ? 'tapped' : 'heard' });
     for (const k of on) { const [f, ...r] = k.split('|'); const v = r.join('|'); if (f === F.key && !items.some((i) => i.key === k)) items.push({ v, key: k, src: 'tapped' }); }
@@ -97,6 +118,8 @@ export function searchQueries(map, dest = '') {
   for (const v of get('wellness').slice(0, 2)) push('wellness', `${v} spa treatment ${d}`.replace(/\s*\/\s*/g, ' '));
   for (const v of get('culture').slice(0, 2)) push('culture', `private ${v} experience ${d}`);
   for (const v of get('active').slice(0, 2)) push('active', `${v} ${d} luxury`);
+  const pw = (map.facets.find((f) => f.key === 'pet')?.items[0]?.v || '').replace('Travelling with a ', '');
+  if (pw) { push('pet', `pet-friendly luxury hotel ${d}`); push('pet', `${pw} sitter grooming ${d}`); }
   const avoid = get('avoid').filter((x) => !/^No /.test(x)).slice(0, 2);
   return out.slice(0, 8).map((o) => ({ ...o, q: avoid.length ? `${o.q} (${avoid.join(', ').toLowerCase()} avoided)` : o.q })).map((o) => ({ ...o, q: o.q.replace(/\s+\(/, ' (') }));
 }

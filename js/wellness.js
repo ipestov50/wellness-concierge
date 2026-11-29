@@ -3,7 +3,7 @@
 // Footer: Gamma prompt, guest email, and 🔗 Live Link (creates client/trip/requests and the guest portal link).
 // The guest's name never goes to the AI (the server fills it in after the model answers).
 import { api } from './api.js';
-import { buildMap, searchQueries, keyOf } from './interests.js';
+import { buildMap, searchQueries, keyOf, petOf, chipKeys } from './interests.js';
 import { esc, toast, openModal } from './ui.js';
 import { state, byId, save, patchLocal } from './data.js';
 import { getSupabase } from './supabase.js';
@@ -66,7 +66,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { petManual: '', imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -427,7 +427,7 @@ export function openWellness(presetClient) {
   const payload = () => ({
     client_id: clientId(), guestName: val('wl_guest'), destination: val('wl_dest'), durationDays: days(), dateRange: { from: arrival(), to: departure() },
     arrivalTime: arrT(), departureTime: depT(), earlyCheckInConfirmed: early(), goalText: val('wl_goal'), wellnessGoals: [...S.tags], party: party(), occasion: S.occasion, hotelStatus: S.hotel, hotelName: hotelFull(), favoriteRestaurants: S.favRest.trim().slice(0, 160), luggage: S.luggage,
-    allergies: allergies(), currentNotes: val('wl_notes'), liveNotes: val('wl_notes'), fixedAnchors: S.anchors,
+    pet: petInfo()?.kind || null, allergies: allergies(), currentNotes: val('wl_notes'), liveNotes: val('wl_notes'), fixedAnchors: S.anchors,
   });
   // Q1 and Q2 of every stage are fixed and local: 0 ms, never replaced by a network response
   // luggage-aware vehicle sizing: highlight (never force) the class that fits the party and the bags
@@ -475,12 +475,28 @@ export function openWellness(presetClient) {
       ],
     })[k];
   };
+  // ---------- pet: a note like "travelling with a dog" adds one pet-specific question to every stage ----------
+  const petInfo = () => petOf([val('wl_notes'), val('wl_goal')].join(' . ')) || (S.petManual ? { kind: S.petManual, word: S.petManual } : null);
+  const petQ = (k) => {
+    const p = petInfo(); if (!p) return null; const w = p.word, cat = p.kind === 'cat', Cap = w[0].toUpperCase() + w.slice(1);
+    return ({
+      bridge: [`Where will your ${w} sleep, and what should be ready in the room?`, [cat ? 'Cosy bed & litter tray' : 'Pet bed & blanket', 'Bowls & fresh water', 'Quiet room, no adjoining noise', 'Confirm hotel pet policy']],
+      culture: [`Where should your ${w} join you on outings?`, [cat ? 'Stays at the hotel' : 'Dog-friendly parks', 'Pet-friendly terraces', `${cat ? 'Cat' : 'Pet'}-sitter while we tour`, 'Walk before breakfast']],
+      wellness: [`Who looks after your ${w} during spa time?`, ['In-room pet-sitter', 'Hotel pet concierge', 'Pet spa & grooming', `${Cap} joins in the room`]],
+      dining: [`What should your ${w}’s meals look like?`, ['Usual food, bowls ready', 'Fresh gourmet bowl', 'Special diet or allergies', 'Pet-friendly restaurant table']],
+      transfers: [`How should we plan your ${w}’s journey home?`, ['Vet papers & health certificate', 'Pet-friendly chauffeur', 'Airline crate & cabin check', 'Pet-friendly late check-out']],
+    })[k];
+  };
   const ensureCore = (k) => {
     coreQs(k).forEach(([text, chips], i) => {
       const id = `${k}-c${i + 1}`; let en = entries(k).find((e) => e.id === id);
       if (!en) { en = { id, tier: i + 1, core: true, text, chips, contextTag: '', answer: '', done: false }; entries(k).push(en); }
       else if (!en.done) { en.text = text; en.chips = chips; } // pure local re-interpolation (times, kids), never from the network
     });
+    const pq = petQ(k), pid = `${k}-pet`, list = entries(k), pe = list.find((e) => e.id === pid);
+    if (pq && !pe) list.push({ id: pid, tier: 4, pet: true, core: true, text: pq[0], chips: pq[1], contextTag: 'RE: PET', answer: '', done: false });
+    else if (pq && !pe.done) { pe.text = pq[0]; pe.chips = pq[1]; }
+    else if (!pq && pe && !pe.done) list.splice(list.indexOf(pe), 1);
   };
   const std = (k) => { ensureCore(k); return entries(k).filter((en) => !en.custom).sort((a, b) => a.tier - b.tier); };
   const q3Of = (k) => entries(k).find((en) => en.tier === 3 && !en.custom);
@@ -510,12 +526,13 @@ export function openWellness(presetClient) {
   const hintFor = (chip) => {
     const sg = S.signals || {}, txt = `${val('wl_notes')} ${val('wl_goal')} ${[...S.tags].join(' ')} ${[...(sg.dishes || []), ...(sg.drinks || []), ...(sg.music || [])].join(' ')} ${S.occasion}`.toLowerCase();
     if (!txt.trim() && !sg.repeatVisit && !sg.weather) return false;
+    { const hk = heardKeys(); for (const k of chipKeys(chip)) if (hk.has(k)) return true; }
     if (HINTS.some(([r, c]) => r.test(txt) && c.test(chip))) return true;
     if (sg.repeatVisit && /hidden|insider/i.test(chip)) return true;
     return (sg.weather === 'rain' || sg.weather === 'cold') && /thermal|in-room|pure rest/i.test(chip);
   };
   const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [];
-    return `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
+    return `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.pet ? '🐾' : en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
       ${en.contextTag ? `<span class="wq-tag tnum">${esc(en.contextTag)}</span>` : ''}${extras(en)}
       <div class="wq-chips" role="group" aria-label="Select all that apply">${(en.chips || []).slice(0, 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}${!en.done && !sel.includes(c) && hintFor(c) ? ' hint' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}"${!en.done && !sel.includes(c) && hintFor(c) ? ' title="Suggested from the call notes"' : ''}>${esc(c)}</button>`).join('')}</div>
       <input type="text" class="wq-input" data-id="${esc(en.id)}" data-note-in value="${esc(noteOf(en))}" placeholder="Or note the guest’s exact words…" autocomplete="off" enterkeyhint="done" aria-label="Guest answer"></div>`; };
@@ -525,13 +542,22 @@ export function openWellness(presetClient) {
     const unlocked = coreDone(k);
     return `<div class="wl-sq deep slot" data-slot="${k}"><div class="wl-sqh"><span class="wl-sqn">3</span><span class="wl-sqt"><em class="wl-dd">✦ Jarvis Deep-Dive</em>${st.q3Busy ? 'Jarvis is writing a personal follow-up…' : unlocked ? 'Preparing your personal follow-up…' : 'Answer questions 1 and 2 to unlock a personal follow-up.'}</span>${unlocked && !st.q3Busy ? '<button type="button" class="wl-rf" data-refresh-q3="' + k + '" aria-label="Generate deep-dive question" title="Generate">↻</button>' : ''}</div>${st.q3Busy ? '<div class="wl-skel" role="status"><span class="sr-only">Jarvis is writing a personal follow-up…</span><i></i><i></i><i></i></div>' : ''}</div>`;
   };
+  // what the notes and answers already tell us about each stage; what is still unknown
+  const STAGE_FACETS = { culture: ['pace', 'culture', 'active'], wellness: ['wellness', 'avoid'], dining: ['dining', 'vibe'] };
+  const gapNote = (k) => {
+    const fk = STAGE_FACETS[k]; if (!fk) return ''; const mp = mapData(); if (!mp.filled) return '';
+    const gaps = mp.facets.filter((F) => fk.includes(F.key) && F.gap);
+    return gaps.length ? `<p class="wl-gn"><b>Not heard yet:</b> ${gaps.map((F) => esc(F.label)).join(' · ')}. Worth a question.</p>` : '<p class="wl-gn ok">✓ Everything for this stage is already in your notes. Confirm and move on.</p>';
+  };
+  const heardKeys = () => { const mp = mapData(), sig = mp.facets.map((F) => F.items.map((i) => i.key).join()).join(); if (S.hk?.sig !== sig) S.hk = { sig, set: new Set(mp.facets.flatMap((F) => F.items.map((i) => i.key))) }; return S.hk.set; };
+  const interestsCtx = () => { const mp = mapData(); return { heard: Object.fromEntries(mp.facets.filter((F) => !F.gap && F.key !== 'own').map((F) => [F.key, F.items.map((i) => i.v)])), gaps: mp.facets.filter((F) => F.gap && F.key !== 'own').map((F) => F.key) }; };
   const activeCard = () => {
     const x = stageOf(S.active);
     if (!x) return `<div class="wl-doneall"><b>All stages covered ✓</b><span>Everything is captured below. Review Curated Suggestions, then build the Gamma prompt or the Live Link.</span></div>`;
-    const list = std(x.key).filter((en) => en.tier < 3), idx = STAGES.indexOf(x) + 1, n = std(x.key).filter((en) => en.done).length;
-    const body = list.map((en) => subq(en, x.key)).join('') + q3Slot(x.key);
+    const list = std(x.key).filter((en) => en.tier < 3), idx = STAGES.indexOf(x) + 1, n = std(x.key).filter((en) => en.done).length, petL = std(x.key).filter((en) => en.pet);
+    const body = gapNote(x.key) + list.map((en) => subq(en, x.key)).join('') + q3Slot(x.key) + petL.map((en) => subq(en, x.key)).join('');
     const last = idx === STAGES.length;
-    return `<article class="wl-act" data-stage="${x.key}"><div class="wl-ah"><span class="wq-sh">${idx} · ${esc(x.label.toUpperCase())}</span><span class="wl-prog tnum">${n} of 3</span></div>${body}
+    return `<article class="wl-act" data-stage="${x.key}"><div class="wl-ah"><span class="wq-sh">${idx} · ${esc(x.label.toUpperCase())}</span><span class="wl-prog tnum">${n} of ${3 + petL.length}</span></div>${body}
       <div class="wl-own"><button type="button" class="wl-ownb" data-own aria-expanded="${S.customOpen}">+ Ask &amp; log your own question</button>
         <div class="wl-fold${S.customOpen ? ' open' : ''}" ${S.customOpen ? '' : 'inert'}><div><div class="wl-owng"><label for="wl-cq">Your question (optional)</label><input type="text" id="wl-cq" placeholder="e.g. Vintage Champagne or a non-alcoholic welcome?" autocomplete="off" maxlength="160"><label for="wl-ca">Guest’s answer</label><input type="text" id="wl-ca" placeholder="What the guest said…" autocomplete="off" maxlength="300" enterkeyhint="done"><button type="button" class="wq-save" data-own-save>Save to Stage ✓</button></div></div></div></div>
       <div class="wl-nav"><button type="button" class="wl-skip" data-skip-stage>Skip Stage</button><button type="button" class="wl-next${std(x.key).length >= 3 && std(x.key).every((en) => en.done) ? ' ok' : ''}" data-next-stage>${last ? 'Finish ✓' : 'Next Stage →'}</button></div></article>`;
@@ -596,7 +622,7 @@ export function openWellness(presetClient) {
       const idx = STAGES.findIndex((x) => x.key === k), all = answered();
       const priorStagesCaptured = STAGES.slice(0, idx).map((x) => ({ stage: x.key, label: x.label, answers: all.filter((a) => a.stage === x.key).map((a) => ({ question: a.text, answer: a.answer })) })).filter((g) => g.answers.length);
       const xa = xferAnswers(); if (xa.length) priorStagesCaptured.push({ stage: 'transfers', label: 'Timed transfers', answers: xa });
-      const r = await api('discovery-questions', { kind: 'discovery', stageId: k, focusStage: k, stageQ1Answer: ansOf(k, 1), stageQ2Answer: ansOf(k, 2), priorStagesCaptured, ...payload(), answered: all.map((a) => ({ stage: a.stage, tier: a.tier, question: a.text, answer: a.answer })) }, { signal: m.signal });
+      const r = await api('discovery-questions', { kind: 'discovery', stageId: k, focusStage: k, stageQ1Answer: ansOf(k, 1), stageQ2Answer: ansOf(k, 2), priorStagesCaptured, ...payload(), interests: interestsCtx(), answered: all.map((a) => ({ stage: a.stage, tier: a.tier, question: a.text, answer: a.answer })) }, { signal: m.signal });
       if (r.signals) { S.signals = r.signals; paintSignals(); }
       const q = (r.questions || [])[0];
       if (q) { st.qs = st.qs.filter((en) => en.tier !== 3 || en.custom); st.qs.push({ id: `${k}-q3`, tier: 3, text: q.text, chips: q.chips, contextTag: q.contextTag, answer: '', done: false, fresh: true }); st.q3Locked = true; }
@@ -856,7 +882,7 @@ export function openWellness(presetClient) {
 
   // ---------- Interests: everything heard on the call, sorted by area; gaps show the next question; one tap fills an area ----------
   const heardText = () => [val('wl_notes'), val('wl_goal'), [...S.tags].join(' '), S.occasion, answered().map((a) => a.answer).join(' . ')].join(' . ');
-  const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off });
+  const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off, pet: petInfo() });
   const paintMap = () => {
     const box = f.querySelector('#wl-map'); if (!box) return;
     const mp = mapData(), qs = searchQueries(mp, val('wl_dest')), ae = document.activeElement;
@@ -865,9 +891,10 @@ export function openWellness(presetClient) {
     const chip = (F, v, it) => `<button type="button" class="wl-mc${it ? ' on' : ''}${it?.src === 'heard' ? ' heard' : ''}" data-imap="${esc(keyOf(F.key, v))}" aria-pressed="${!!it}">${esc(v)}${it?.src === 'heard' ? '<i aria-hidden="true"> ✦</i>' : ''}</button>`;
     const rows = mp.facets.map((F) => `<div class="wl-mf${F.gap ? ' gap' : ''}${mp.next === F ? ' next' : ''}"><div class="wl-mfh"><b>${esc(F.label)}</b>${F.gap ? `<span>${mp.next === F ? 'Ask next · ' : ''}${esc(F.ask)}</span>` : '<i aria-hidden="true">✓</i>'}</div>
       <div class="wl-chips">${F.opts.map((o) => chip(F, o, F.items.find((i) => i.v === o))).join('')}${F.items.filter((i) => !F.opts.includes(i.v)).map((i) => chip(F, i.v, i)).join('')}</div>${F.key === 'own' ? '<input type="text" id="wl-imap-own" class="wq-input" maxlength="80" placeholder="Add in the guest’s own words, press Enter" autocomplete="off" enterkeyhint="done" aria-label="Add an interest in the guest’s own words">' : ''}</div>`).join('');
+    const pi = petInfo(), petRow = `<div class="wl-mf"><div class="wl-mfh"><b>Travelling with a pet?</b><span>${pi ? 'A pet question is added to every stage' : 'Tap if the guest brings one'}</span></div><div class="wl-chips">${[['dog', 'Dog'], ['cat', 'Cat'], ['pet', 'Other pet']].map(([k, l]) => `<button type="button" class="wl-mc" data-petm="${k}" aria-pressed="${pi?.kind === k}">${l}</button>`).join('')}</div></div>`;
     const focusKey = S.mapFocus; S.mapFocus = '';
     box.innerHTML = `<div class="wl-mh"><b>${mp.filled} of ${mp.total} areas covered</b><span class="wl-mbar" aria-hidden="true"><i style="width:${Math.round((mp.filled / mp.total) * 100)}%"></i></span></div>
-      <p class="wl-mhint">✦ heard in your notes and answers · tap a chip to add it, tap again to remove</p>${rows}
+      <p class="wl-mhint">✦ heard in your notes and answers · tap a chip to add it, tap again to remove</p>${petRow}${rows}
       <div class="wl-mq"><div class="wl-mfh"><b>Search queries</b>${qs.length ? '<button type="button" class="wl-pill" data-imap-copy>Copy all</button>' : ''}</div>${qs.length ? `<ul>${qs.map((x) => `<li>${esc(x.q)}</li>`).join('')}</ul>` : `<p class="wl-empty small">${val('wl_dest') ? 'Tap a few interests above to get ready-made searches.' : 'Add a destination and a few interests to get ready-made searches.'}</p>`}</div>`;
     if (focusKey) [...box.querySelectorAll('[data-imap]')].find((b) => b.dataset.imap === focusKey)?.focus();
   };
@@ -935,6 +962,7 @@ export function openWellness(presetClient) {
   // ---------- events (delegated on the form) ----------
   f.addEventListener('click', async (e) => {
     const t = e.target;
+    const pm = t.closest('[data-petm]'); if (pm) { const kind = pm.dataset.petm; S.petManual = petInfo()?.kind === kind && !S.petManual ? '' : S.petManual === kind ? '' : kind; paintQs(); paintFlow(); return saveDraft(); }
     const im = t.closest('[data-imap]'); if (im) {
       const k = im.dataset.imap, { on, off } = S.imap, shown = im.getAttribute('aria-pressed') === 'true';
       if (shown) { on.delete(k); if (im.classList.contains('heard')) off.add(k); } else { on.add(k); off.delete(k); }
@@ -1041,7 +1069,7 @@ export function openWellness(presetClient) {
   const FIELDS = ['wl_client', 'wl_guest', 'wl_dest', 'wl_from', 'wl_to', 'wl_goal', 'wl_notes', 'wl_ages', 'wl_arr_time', 'wl_dep_time'];
   const dKey = () => `wl_draft_${clientId() || val('wl_guest').toLowerCase() || 'active'}`;
   const snapshot = () => ({ v: 1, at: Date.now(), fields: Object.fromEntries(FIELDS.map((n) => [n, f.elements[n]?.value || ''])), early: early(),
-    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, afDismissed: [...S.af.dismissed], active: S.active, rtab: S.rtab, imap: { on: [...S.imap.on], off: [...S.imap.off] },
+    S: { occasion: S.occasion, hotel: S.hotel, hotelName: S.hotelName, favRest: S.favRest, luggage: S.luggage, anchors: S.anchors, tags: [...S.tags], dur: S.dur, adults: S.adults, kids: S.kids, signals: S.signals, afDismissed: [...S.af.dismissed], active: S.active, rtab: S.rtab, petManual: S.petManual, imap: { on: [...S.imap.on], off: [...S.imap.off] },
       steps: Object.fromEntries(Object.entries(S.steps).map(([k, v]) => [k, { state: v.state, qs: v.qs, q3Locked: v.q3Locked }])), xfer: [...S.xfer],
       cur: { items: S.cur.items, included: [...S.cur.included], day: S.cur.day, time: S.cur.time, tEdited: [...S.cur.tEdited], dismissed: S.cur.dismissed, filter: S.cur.filter } } });
   let dTimer = 0;
@@ -1053,7 +1081,7 @@ export function openWellness(presetClient) {
     try {
       for (const [n, v] of Object.entries(d0.fields)) { if (f.elements[n] && v) { f.elements[n].value = v; const vis = f.elements[`f-${n}`] || document.getElementById(`f-${n}`); if (vis && vis !== f.elements[n]) vis.value = v; } }
       f.elements.wl_early.checked = !!d0.early;
-      const r = d0.S; Object.assign(S, { occasion: r.occasion || '', hotel: r.hotel || '', hotelName: r.hotelName || '', favRest: r.favRest || '', luggage: r.luggage || '', anchors: r.anchors || [], tags: new Set(r.tags || []), dur: r.dur || null, adults: r.adults || 1, kids: r.kids || 0, signals: r.signals || null, active: r.active || '', rtab: r.rtab || 'disc', imap: { on: new Set(r.imap?.on || []), off: new Set(r.imap?.off || []) }, xfer: new Map(r.xfer || []) });
+      const r = d0.S; Object.assign(S, { occasion: r.occasion || '', hotel: r.hotel || '', hotelName: r.hotelName || '', favRest: r.favRest || '', luggage: r.luggage || '', anchors: r.anchors || [], tags: new Set(r.tags || []), dur: r.dur || null, adults: r.adults || 1, kids: r.kids || 0, signals: r.signals || null, active: r.active || '', rtab: r.rtab || 'disc', petManual: r.petManual || '', imap: { on: new Set(r.imap?.on || []), off: new Set(r.imap?.off || []) }, xfer: new Map(r.xfer || []) });
       for (const [k, v] of Object.entries(r.steps || {})) if (S.steps[k]) Object.assign(S.steps[k], { state: v.state, qs: v.qs || [], q3Locked: !!v.q3Locked });
       Object.assign(S.cur, { items: r.cur.items || [], included: new Set(r.cur.included), day: r.cur.day || {}, time: r.cur.time || {}, tEdited: new Set(r.cur.tEdited), dismissed: r.cur.dismissed || [], filter: r.cur.filter || 'all' });
       f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));

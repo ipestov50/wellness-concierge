@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fixTypos, buildMap, searchQueries, keyOf, FACETS } from '../js/interests.js';
+import { petOf, chipKeys, fixTypos, buildMap, searchQueries, keyOf, FACETS } from '../js/interests.js';
 const items = (m, k) => m.facets.find((f) => f.key === k).items.map((i) => i.v);
 const m = buildMap({ text: 'Loves sushi and omakase, wants a slow pace, deep tissue massage, no crowds. Любит яхты и музеи', allergies: ['Citrus'], goal: 'Reset after a hard year' });
 assert.deepEqual(items(m, 'dining'), ['Japanese / Asian']);
@@ -32,4 +32,18 @@ assert.ok(items(ty, 'dining').includes('Japanese / Asian'));
 assert.ok(items(ty, 'vibe').includes('Intimate & private'));
 assert.equal(fixTypos('steam room'), 'steam room'); assert.equal(fixTypos('stack of notes'), 'stack of notes');
 assert.deepEqual(items(buildMap({ text: 'planning a quite evening' }), 'vibe'), []);
+// питомец
+assert.deepEqual(petOf('traveling with her small dog, a corgi'), { kind: 'dog', word: 'dog' });
+assert.deepEqual(petOf('Едет с собакой, корги'), { kind: 'dog', word: 'dog' });
+assert.equal(petOf('brings a poddle')?.kind, 'dog');
+assert.equal(petOf('allergic to cats'), null);
+assert.equal(petOf('no pets this time'), null);
+assert.equal(petOf('likes museums and sushi'), null);
+const pm = buildMap({ text: 'she travels with a dog, needs a pet-sitter', pet: petOf('travels with a dog') });
+assert.ok(items(pm, 'pet').includes('Travelling with a dog') && items(pm, 'pet').includes('Pet-sitter / daycare'));
+assert.ok(!buildMap({ text: 'x' }).facets.some((f) => f.key === 'pet'));
+assert.ok(searchQueries(pm, 'Paris').some((x) => x.facet === 'pet' && /Paris/.test(x.q)));
+// варианты ответа, совпадающие с картой
+assert.ok(chipKeys('Michelin / fine dining').has(keyOf('dining', 'Michelin')));
+assert.ok(chipKeys('1 unhurried highlight/day').has(keyOf('pace', 'Unhurried')));
 console.log('interests ok');

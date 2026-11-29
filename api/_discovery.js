@@ -37,6 +37,12 @@ const EXTRACT = { type: 'OBJECT', description: 'Facts the notes literally state,
   benchmarkRestaurants: { type: 'STRING', description: 'Favourite restaurants the guest names, comma separated' } } };
 const SIG_SCHEMA = { type: 'OBJECT', properties: { signals: SIGNALS, extract: EXTRACT }, required: ['signals'] };
 const SIG_ONLY = { type: 'OBJECT', properties: { signals: SIGNALS }, required: ['signals'] }; // fallback if the richer schema is ever refused
+const FACETS = ['pace', 'dining', 'wellness', 'culture', 'vibe', 'active', 'avoid', 'pet'];
+// карта интересов с клиента: что уже известно и каких областей не хватает (только разрешённые ключи и короткие строки)
+const cleanInterests = (x) => {
+  const h = x && typeof x.heard === 'object' && x.heard ? x.heard : {};
+  return { heard: Object.fromEntries(FACETS.filter((k) => Array.isArray(h[k]) && h[k].length).map((k) => [k, h[k].slice(0, 6).map((v) => str(v, 40)).filter(Boolean)])), gaps: (Array.isArray(x?.gaps) ? x.gaps : []).filter((k) => FACETS.includes(k)).slice(0, 8) };
+};
 const words = (s) => String(s).trim().split(/\s+/).length;
 const briefReady = (t) => !!(t.destination && t.from && t.to && (t.goalText || t.goals.length)); // destination + dates + goal; arrival/departure times may follow later
 
@@ -68,6 +74,7 @@ export default async function handler(req, res) {
       destination: t.destination, nights: t.durationDays ? t.durationDays - 1 : null, tripDates: tripDates(t),
       arrivalTime: t.arrivalTime || null, departureTime: t.departureTime || null, earlyCheckInConfirmed: t.earlyCheckIn, preCheckInBridgeNeeded: bridgeNeeded(t),
       party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, benchmarkRestaurants: t.favoriteRestaurants || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
+      interestMap: cleanInterests(b.interests), travellingWithPet: ['dog', 'cat', 'pet'].includes(b.pet) ? b.pet : null,
       stopListNeverMention: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes,
       stageQ1Answer: q1, stageQ2Answer: q2, priorStagesCaptured: prior,
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
@@ -75,7 +82,10 @@ export default async function handler(req, res) {
     };
     const out = await askFast(gfetch, auth, [FLASH, LITE],
       `You are a senior Les Clefs d'Or concierge on a LIVE English call with a guest planning a wellness trip. The first two questions of this stage were fixed and have been answered (stageQ1Answer, stageQ2Answer). Write ONE deeper, personalised follow-up question: the stage's third "Jarvis Deep-Dive", following ctx.stage.deepDivePlan and building directly on BOTH answers plus the cascade in priorStagesCaptured (what the guest chose in earlier stages: occasion, arrival bridge, city pace, spa choices).
+Think silently before writing: (1) what is already known (ctx.interestMap.heard, the answers, the notes); (2) which single missing fact would most change which venue, treatment or activity you would pick; (3) ask exactly that, so the answer can go straight into a place search (cuisine, format, atmosphere, duration, time of day). Notice tensions between answers (for example an unhurried pace but a packed wish list) and probe them gently instead of ignoring them.
 Rules:
+- ctx.interestMap.heard lists interests the guest has already shown; ctx.interestMap.gaps lists areas not known yet. Pick the gap most relevant to this stage (City & Cultural Discovery: pace, culture, active; Body, Spa & Recovery: wellness, avoid; Dining: dining, vibe; Arrival: occasion; Departure: the last personal touch) and ask about it. If no relevant gap remains, deepen the strongest heard interest into one concrete, searchable choice. Never ask about anything already in heard.
+- If ctx.travellingWithPet is set, the pet's own care (sleeping, meals, sitting, journey) is already covered by a separate fixed question in every stage: see thisStageAnswersSoFar and otherStageAnswers and never repeat it. Still let the pet shape the question where natural: pet-friendly venues and terraces, scents or treatments that suit a household with an animal, pet logistics around transfers.
 - Razor-sharp spoken English, 8 to 12 words, one idea, no jargon. Exactly 3 short, genuinely different quick answers (the concierge may tick several, so make them combinable, not mutually exclusive).
 - If ctx.occasion is set (birthday, anniversary, business + rest, family milestone) let it shape the question; if hotelStatus is "need", accommodation is still open, so keep it in mind for the welcome stage.
 - If ctx.hotelName is set, the guest stays there (already city-anchored): use its real neighbourhood for distances and walking times; never invent facts about the hotel.
