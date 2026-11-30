@@ -60,7 +60,32 @@ function transfer(x) {
   return Object.values(o).some((v) => v !== null && v !== '') ? o : null;
 }
 
+const rpc = (name, body) => fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/${name}`, {
+  method: 'POST',
+  headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: `Bearer ${process.env.SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
+});
+
+// гость отвечает на пункт: ✓ Approve или ✎ Adjust (с пожеланием). Токен в теле; данные пишет только функция trip_portal_respond.
+async function respond(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const token = String(b.token || '');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? b.date : null, time = /^\d{2}:\d{2}$/.test(String(b.time)) ? b.time : null;
+  const title = str(b.title, 200), action = b.action === 'approve' || b.action === 'adjust' ? b.action : null, note = str(typeof b.note === 'string' ? b.note.trim() : '', 400);
+  if (!TOKEN.test(token) || !date || !title || !action || (action === 'adjust' && !note)) return res.status(400).json({ error: 'bad_request' });
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) return res.status(500).json({ error: 'not_configured' });
+  try {
+    const r = await rpc('trip_portal_respond', { p_token: token, p_date: date, p_time: time, p_title: title, p_action: action, p_note: note });
+    if (!r.ok) throw new Error('db_' + r.status);
+    const j = await r.json();
+    if (!j || j.ok !== true) return res.status(404).json({ error: 'not_found' });
+    return res.status(200).json({ ok: true, state: j.state === 'approved' ? 'approved' : 'adjust' });
+  } catch { return res.status(502).json({ error: 'upstream' }); }
+}
+
 export default async function handler(req, res) {
+  if (req.method === 'POST') return respond(req, res);
   if (req.method !== 'GET') { res.setHeader('Cache-Control', 'no-store'); return res.status(405).json({ error: 'method_not_allowed' }); }
   const token = String(req.query?.token || '');
   if (!TOKEN.test(token)) { res.setHeader('Cache-Control', 'no-store'); return res.status(400).json({ error: 'bad_token' }); }
@@ -79,7 +104,8 @@ export default async function handler(req, res) {
   if (!d || typeof d !== 'object') { res.setHeader('Cache-Control', 'no-store'); return res.status(404).json({ error: 'not_found' }); }
 
   const t = d.trip || {};
-  const wx = await weather(t.lat, t.lon);
+  const [wx, answers] = await Promise.all([weather(t.lat, t.lon), rpc('trip_portal_responses', { p_token: token }).then((r) => (r.ok ? r.json() : [])).catch(() => [])]); // answers are optional: the page works without the migration
+  const said = new Map((Array.isArray(answers) ? answers : []).filter((a) => a && (a.state === 'approved' || a.state === 'adjust')).map((a) => [`${a.date}|${a.time || ''}|${a.title}`, { state: a.state, note: str(a.note, 400) }]));
   const out = {
     guest: { firstName: str(d.guest?.firstName, 80) },
     trip: { title: str(t.title, 120), city: str(t.city, 120), country: str(t.country, 120), start: str(t.start, 10), end: str(t.end, 10), tz: str(t.tz, 64), hotel: str(t.hotel, 160), hotelAddress: str(t.hotelAddress, 240), lat: num(t.lat), lon: num(t.lon) },
@@ -91,6 +117,7 @@ export default async function handler(req, res) {
         kind: ['request', 'flight', 'hotel'].includes(i?.kind) ? i.kind : 'request',
         venueName: str(i?.venueName, 160), address: str(i?.address, 240), bookingReference: str(i?.bookingReference, 80),
         dressCode: str(i?.dressCode, 120), guestNotes: str(i?.guestNotes, 600), transfer: transfer(i?.transfer), updatedAt: iso(i?.updatedAt),
+        response: said.get(`${day.date}|${/^\d{2}:\d{2}$/.test(String(i?.time)) ? i.time : ''}|${i?.title}`) || null,
       })),
     })),
     concierge: { whatsapp: /^\d{8,15}$/.test(String(d.concierge?.whatsapp || '')) ? d.concierge.whatsapp : null },

@@ -394,7 +394,7 @@ export function openWellness(presetClient) {
     const tl = flowItems().map((r) => ({ date: r.date, label: r.title, items: r.it.filter((x) => x[2] !== 'slot').map((x) => ({ time: x[0], what: x[1], kind: x[2], note: x[5] || '' })), openWindows: r.it.filter((x) => x[2] === 'slot').map((x) => x[1]) }));
     const approved = [...buildPlan(false).values()].filter((x) => x.kind === 'included').map((x) => ({ kind: x.suggestionKind, title: x.title, venueName: x.venueName, date: x.date, time: x.time }));
     const { guestName, ...rest } = payload(); // the guest's name never leaves the browser
-    return { ...rest, kind: 'analyze', timeline: tl, approvedSuggestions: approved, attachedTransfers: xferAnswers().map((x) => x.answer), openWindows: openWindows().map((w) => `${w.name} (${w.from} – ${w.to})`), injuriesOrSensitivities: ansOf('wellness', 2), interests: interestsCtx() };
+    return { ...rest, kind: 'analyze', timeline: tl, weatherByDate: Object.fromEntries(Object.entries(S.wx || {}).map(([d, w]) => [d, { condition: WX(w.c)[1].split(' · ')[0], tempMaxC: w.t }])), approvedSuggestions: approved, attachedTransfers: xferAnswers().map((x) => x.answer), openWindows: openWindows().map((w) => `${w.name} (${w.from} – ${w.to})`), injuriesOrSensitivities: ansOf('wellness', 2), interests: interestsCtx() };
   };
   const paintAudit = () => {
     const box = f.querySelector('#wl-audit'), a = S.an; if (!box) return;
@@ -413,14 +413,44 @@ export function openWellness(presetClient) {
     catch (e) { if (e?.name === 'AbortError') return; a.res = null; a.err = e?.message === 'rate_limited' ? 'Gemini limit reached. Try again in a moment.' : 'Could not run the audit. Tap ✦ Analyze to retry.'; }
     finally { a.busy = false; setAnalyzeUI(); paintAudit(); }
   };
+  // ---------- daily forecast for the Track day headers (Open-Meteo, keyless; cached in sessionStorage; silent when out of range or offline) ----------
+  const WX = (c) => (c === 0 ? ['☀️', 'Clear sky · ideal for terrace or yacht'] : c <= 2 ? ['⛅', 'Partly cloudy · comfortable outdoors'] : c === 3 ? ['☁️', 'Overcast · good for museums and walks']
+    : c === 45 || c === 48 ? ['🌫', 'Fog · allow extra transfer time'] : c >= 95 ? ['⛈', 'Storm · keep it indoors'] : (c >= 71 && c <= 77) || c === 85 || c === 86 ? ['❄️', 'Snow · plan indoor, allow extra transfer time']
+    : (c >= 51 && c <= 57) ? ['🌦', 'Drizzle · bring cover for outdoor plans'] : (c >= 61 && c <= 67) || (c >= 80 && c <= 82) ? ['🌧', 'Rain · favour indoor plans'] : ['⛅', 'Mixed weather']);
+  const wxBadge = (date) => { const w = S.wx && S.wx[date]; if (!w) return ''; const [ic, tip] = WX(w.c); return `<span class="wl-wx tnum" title="${esc(tip)}" aria-label="${esc(`${tip}, ${w.t} degrees`)}">${ic} ${w.t}°</span>`; };
+  let wxTimer = 0;
+  const wxSync = () => {
+    clearTimeout(wxTimer);
+    const dest = val('wl_dest').trim(), a = arrival(), z = departure(), key = `${dest}|${a}|${z}`;
+    if (S.wxKey === key) return;
+    S.wxKey = key; S.wx = null;
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), from = a > day(0) ? a : day(0), to = z < day(15) ? z : day(15);
+    if (!dest || !a || !z || from > to) return; // no dates, or the trip is beyond the 16-day forecast window: no badge
+    const ck = `wl_wx:${key}`;
+    try { const hit = sessionStorage.getItem(ck); if (hit) { S.wx = JSON.parse(hit); return; } } catch { /* ignore */ }
+    wxTimer = setTimeout(async () => {
+      let out = {};
+      try {
+        const g = await lookupEn(dest);
+        if (g) {
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&daily=weathercode,temperature_2m_max&timezone=auto&start_date=${from}&end_date=${to}`);
+          const j = r.ok ? await r.json() : null, d = j?.daily;
+          (d?.time || []).forEach((t, i) => { const c = d.weathercode?.[i], x = d.temperature_2m_max?.[i]; if (Number.isFinite(c) && Number.isFinite(x)) out[t] = { c, t: Math.round(x) }; });
+        }
+      } catch { /* silent */ }
+      if (S.wxKey !== key) return;
+      try { sessionStorage.setItem(ck, JSON.stringify(out)); } catch { /* ignore */ }
+      S.wx = out; if (Object.keys(out).length) paintFlow();
+    }, 500);
+  };
   const paintFlow = () => {
-    const rows = flowItems(), box = $('#wl-flow');
+    const rows = flowItems(), box = $('#wl-flow'); wxSync();
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
     hidePop(); saveDraft(); paintReady();
     const notes2 = buildTripFlowNotes();
-    box.innerHTML = rows.length ? `<div class="wl-fvt" role="group" aria-label="Timeline view"><button type="button" data-fview="list" aria-pressed="${S.flowView === 'list'}">List</button><button type="button" data-fview="track" aria-pressed="${S.flowView === 'track'}">Track</button></div><ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? (S.flowView === 'track' ? trackHtml(r) : `<ul>${r.it.map(([t, l, k, role, key, warn]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}${warn ? `<i class="wl-wn" title="${esc(warn)}" aria-label="Conflict: ${esc(warn)}">⚠</i>` : ''}</span>${warn ? `<div class="wl-wnt">${esc(warn)}</div>` : ''}${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>`) : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
+    box.innerHTML = rows.length ? `<div class="wl-fvt" role="group" aria-label="Timeline view"><button type="button" data-fview="list" aria-pressed="${S.flowView === 'list'}">List</button><button type="button" data-fview="track" aria-pressed="${S.flowView === 'track'}">Track</button></div><ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}${wxBadge(r.date)}</b>${r.it.length ? (S.flowView === 'track' ? trackHtml(r) : `<ul>${r.it.map(([t, l, k, role, key, warn]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}${warn ? `<i class="wl-wn" title="${esc(warn)}" aria-label="Conflict: ${esc(warn)}">⚠</i>` : ''}</span>${warn ? `<div class="wl-wnt">${esc(warn)}</div>` : ''}${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>`) : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
     ec.classList.toggle('need', need); ec.classList.toggle('on', early());
     $('#wl-ect').textContent = early() ? 'Early check-in confirmed · straight to the suite' : need ? `Lands ${arrT()} · pre-check-in bridge until 15:00` : 'Standard check-in 15:00–16:00';

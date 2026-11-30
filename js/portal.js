@@ -203,6 +203,7 @@ function render() {
       </div>
       <p class="care" id="care" hidden></p>
       <div class="clock"><b id="clk" role="img" aria-label="${COPY.clockAria}"><span class="hh">--</span><span class="colon">:</span><span class="mm">--</span></b><small>${esc(String(trip.city || '').trim() ? fill(COPY.clockLocal, { city: String(trip.city).trim() }) : COPY.clockLocalBare)}</small></div>
+      <button class="calbtn" type="button" id="cal-all">📅 Add to Calendar</button>
       <div class="livebar" id="lv"><i class="dot" aria-hidden="true"></i><span>${COPY.liveOn}</span></div>
     </header>
     <div class="tabsbar"><div class="tabs" role="tablist" aria-label="Trip days" id="tabs"><span class="ind" id="ind"></span>
@@ -210,6 +211,7 @@ function render() {
     </div></div>
     <section id="panel" role="tabpanel" class="list" aria-live="polite"></section>`;
   bindTabs();
+  const ca = document.getElementById('cal-all'); if (ca) ca.onclick = () => downloadIcs(allItems(), `${slug((data.trip && data.trip.city) || 'itinerary')}-itinerary.ics`);
   document.querySelectorAll('.stay [data-copy]').forEach((b) => (b.onclick = () => copyRef(b)));
   renderDay();
   setCare();
@@ -317,6 +319,81 @@ function displayTitle(it) {
   if (tr && tr.pickup && tr.dropoff && /^\s*transfer\s*[.!:…]*\s*$/i.test(title)) return `${shortPlace(tr.pickup)} → ${shortPlace(tr.dropoff)}`;
   return title;
 }
+
+/* ---------- guest answers (✓ Approve / ✎ Adjust) and calendar export ---------- */
+const answers = new Map(), adjOpen = new Set(), busyAns = new Set(), errAns = new Map(); // local answers win over the server copy until the next load confirms them
+const answerOf = (sig, it) => answers.get(sig) || it.response || null;
+function respHtml(it, sig) {
+  if (it.kind !== 'request' || !it.title) return '';
+  const a = answerOf(sig, it), busy = busyAns.has(sig), e = esc(sig), err = errAns.get(sig);
+  let body;
+  if (a && a.state === 'approved') body = `<span class="rbadge ok">✓ Approved</span>`;
+  else if (a && a.state === 'adjust' && !adjOpen.has(sig)) body = `<span class="rbadge adj">✎ Sent to your concierge</span>${a.note ? `<span class="rnote">“${esc(a.note)}”</span>` : ''}<button class="rlink" type="button" data-adjust="${e}">Change</button>`;
+  else if (adjOpen.has(sig)) body = `<form class="radj" data-adj-form="${e}"><input type="text" maxlength="300" placeholder="Prefer 20:00 instead…" aria-label="Your adjustment" value="${esc(a && a.note || '')}" autocomplete="off" enterkeyhint="send"><button class="rsend" type="submit"${busy ? ' disabled' : ''}>${busy ? '…' : 'Send'}</button><button class="rlink" type="button" data-adj-cancel="${e}">Cancel</button></form>`;
+  else body = `<button class="rapprove" type="button" data-approve="${e}"${busy ? ' disabled' : ''}>✓ Approve</button><button class="radjust" type="button" data-adjust="${e}">✎ Adjust</button>`;
+  return `<div class="resp">${body}${err ? `<p class="rerr" role="alert">${esc(err)}</p>` : ''}</div>`;
+}
+async function sendAnswer(sig, it, date, action, note) {
+  if (busyAns.has(sig)) return;
+  busyAns.add(sig); errAns.delete(sig); renderDay();
+  try {
+    if (DEMO) await new Promise((r) => setTimeout(r, 250));
+    else {
+      const r = await fetch('/api/trip-portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, date, time: it.time || null, title: it.title, action, note: note || undefined }) });
+      if (!r.ok) throw new Error('http_' + r.status);
+    }
+    answers.set(sig, { state: action === 'approve' ? 'approved' : 'adjust', note: note || '' }); adjOpen.delete(sig);
+    const lv = document.getElementById('live'); if (lv) lv.textContent = action === 'approve' ? 'Approved. Your concierge has been notified.' : 'Sent to your concierge.';
+  } catch { errAns.set(sig, 'Could not send just now. Please try again or message your concierge.'); }
+  busyAns.delete(sig); renderDay();
+}
+function answerClick(e, items) {
+  const t = e.target, find = (sig) => items.find((x) => sigOf(activeDate, x) === sig);
+  let el;
+  if ((el = t.closest('[data-approve]'))) { const it = find(el.dataset.approve); if (it) sendAnswer(el.dataset.approve, it, activeDate, 'approve'); return true; }
+  if ((el = t.closest('[data-adjust]'))) { adjOpen.add(el.dataset.adjust); errAns.delete(el.dataset.adjust); renderDay(); const inp = document.querySelector('.radj input'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } return true; }
+  if ((el = t.closest('[data-adj-cancel]'))) { adjOpen.delete(el.dataset.adjCancel); renderDay(); return true; }
+  if ((el = t.closest('[data-ics]'))) { const it = find(el.dataset.ics); if (it) downloadIcs([[activeDate, it]], `${slug(it.title)}.ics`); return true; }
+  return false;
+}
+function answerSubmit(e, items) {
+  const f = e.target.closest('[data-adj-form]'); if (!f) return;
+  e.preventDefault();
+  const sig = f.dataset.adjForm, it = items.find((x) => sigOf(activeDate, x) === sig), note = f.querySelector('input').value.trim();
+  if (!note) { f.querySelector('input').focus(); return; }
+  if (it) sendAnswer(sig, it, activeDate, 'adjust', note);
+}
+/* .ics (RFC 5545): UTC times computed in the trip's own zone, so Apple and Google Calendar both place them correctly */
+const slug = (s) => String(s || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event';
+function zonedUtc(date, time, tz) {
+  const [y, m, d] = parts(date), [hh, mm] = String(time).split(':').map(Number), guess = Date.UTC(y, m - 1, d, hh, mm);
+  const off = (ms) => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms; } catch { return 0; } };
+  let u = guess - off(guess); u = guess - off(u); return u;
+}
+const icsT = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsEsc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsFold = (l) => { const o = []; while (l.length > 73) { o.push(l.slice(0, 73)); l = ' ' + l.slice(73); } o.push(l); return o.join('\r\n'); };
+const DURATION = { Dining: 90, 'Spa & Wellness': 90, Activities: 120, Transport: 30, 'Health & Fitness': 60 };
+function buildIcs(list) {
+  const tz = (data.trip && data.trip.tz) || 'UTC', city = (data.trip && data.trip.city) || '', stamp = icsT(Date.now()), L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Les Clefs d’Or Concierge//Itinerary//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEsc(data.trip && data.trip.title || 'Your journey')}`];
+  list.forEach(([date, it], n) => {
+    const where = [it.venueName, it.address].filter(Boolean).join(', ') || (it.transfer && it.transfer.pickup) || city;
+    const desc = [it.guestNotes, it.dressCode && `Dress code: ${it.dressCode}`, it.bookingReference && `Booking: ${it.bookingReference}`].filter(Boolean).join('\n');
+    L.push('BEGIN:VEVENT', `UID:${slug(date + it.title)}-${n}-${dayNum(date)}${(it.time || '').replace(':', '')}@concierge`, `DTSTAMP:${stamp}`);
+    if (it.time) { const s = zonedUtc(date, it.time, tz), mins = it.kind === 'flight' ? 60 : (DURATION[it.category] || 60); L.push(`DTSTART:${icsT(s)}`, `DTEND:${icsT(s + mins * 6e4)}`); }
+    else L.push(`DTSTART;VALUE=DATE:${date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${addDays(date, 1).replace(/-/g, '')}`);
+    L.push(`SUMMARY:${icsEsc(displayTitle(it))}`); if (where) L.push(`LOCATION:${icsEsc(where)}`); if (desc) L.push(`DESCRIPTION:${icsEsc(desc)}`);
+    L.push('END:VEVENT');
+  });
+  L.push('END:VCALENDAR'); return L.map(icsFold).join('\r\n') + '\r\n';
+}
+function downloadIcs(list, name) {
+  if (!list.length) return;
+  const url = URL.createObjectURL(new Blob([buildIcs(list)], { type: 'text/calendar;charset=utf-8' })), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const allItems = () => data.days.flatMap((d) => (d.items || []).filter((i) => i.title).map((i) => [d.date, i]));
+
 function card(it, idx, date) {
   const sig = sigOf(date, it);
   const cat = CAT_ICON[it.category] || 'Other';
@@ -345,7 +422,7 @@ function card(it, idx, date) {
       <h2 class="title">${esc(displayTitle(it))}</h2>
       ${tr ? `<div class="routewrap">${routeHtml(tr)}</div>` : place && showVenue ? `<p class="venue">${vName ? `<b>${esc(vName)}</b>` : ''}${vName && addr ? ' · ' : ''}${esc(addr)}</p>` : ''}
     </div>
-    <div class="perf"></div><div class="bot">${noteHtml(it)}${rows.length ? `<dl style="margin:0;display:grid;gap:8px">${rows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<div class="acts">${acts.join('')}</div></div>
+    <div class="perf"></div><div class="bot">${noteHtml(it)}${rows.length ? `<dl style="margin:0;display:grid;gap:8px">${rows.map(([k, v]) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<div class="acts">${acts.join('')}${it.title && it.time !== undefined && it.kind !== 'hotel' ? `<button class="btn" type="button" data-ics="${esc(sig)}">📅<span>Calendar</span></button>` : ''}</div>${respHtml(it, sig)}</div>
   </article>`;
 }
 
@@ -357,7 +434,8 @@ function renderDay() {
   // перелёты — якорь дня и идут первыми; карточка проживания — сразу после них
   const hc = hotelCard(stayMode(activeDate)), nA = items.filter(isAnchor).length, cards = items.map((it, i) => card(it, i, activeDate));
   panel.innerHTML = items.length ? cards.slice(0, nA).join('') + hc + cards.slice(nA).join('') : hc + `<div class="empty"><h2>The day is yours</h2><p>Nothing is planned for this day yet. We are here if you would like to add something.</p></div>`;
-  panel.onclick = (e) => { const c = e.target.closest('.card'); if (c && c.dataset.sig && badgeSet.has(c.dataset.sig)) { const it = items.find((x) => sigOf(activeDate, x) === c.dataset.sig); dropBadge(c.dataset.sig, it && dkey(c.dataset.sig, it)); } };
+  panel.onsubmit = (e) => answerSubmit(e, items);
+  panel.onclick = (e) => { if (answerClick(e, items)) return; const c = e.target.closest('.card'); if (c && c.dataset.sig && badgeSet.has(c.dataset.sig)) { const it = items.find((x) => sigOf(activeDate, x) === c.dataset.sig); dropBadge(c.dataset.sig, it && dkey(c.dataset.sig, it)); } };
   panel.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyRef(b)));
 }
 
