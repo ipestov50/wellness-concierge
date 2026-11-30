@@ -369,7 +369,9 @@ export function openWellness(presetClient) {
       return k === 'slot' ? `<button type="button" class="${cls}" style="${st}" data-slot="${esc(key)}" ${pd} aria-label="${esc(`Open window ${t}: tap to add`)}"><i class="wl-dot d-${dot}" aria-hidden="true"></i><span class="tnum">${esc(t)}</span></button>`
         : `<button type="button" class="${cls}" style="${st}" ${drag ? `data-tkey="${esc(key)}" data-tdate="${esc(r.date)}" data-tt="${esc(t)}"` : ''} ${pd} aria-label="${esc(`${t} · ${l}${warn ? ' · conflict: ' + warn : ''}`)}"><i class="wl-dot d-${dot}" aria-hidden="true"></i><span class="tnum">${esc(t)}</span></button>`;
     }).join('');
-    return `<div class="wl-trk" data-date="${esc(r.date)}" style="--lanes:${Math.max(lanesEnd.length, 1)}"><div class="wl-tax" aria-hidden="true">${ticks}</div><div class="wl-tl-lane">${blocks}</div><i class="wl-scrub" aria-hidden="true"><b class="tnum"></b></i></div>`;
+    const gapT = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+    const gaps = items.slice(0, -1).map((p, i) => { const q = items[i + 1], g = q.a - p.a; return g > need ? `<i class="wl-gap" style="left:calc(${pct(p.a)}% + 62px);width:calc(${pct(q.a) - pct(p.a)}% - 66px);top:${p.lane * 34 + 7}px" aria-hidden="true"><em class="wl-gap-p tnum">${gapT(g)} gap · ${esc(p.x[0])} → ${esc(q.x[0])}</em></i>` : ''; }).join('');
+    return `<div class="wl-trk" data-date="${esc(r.date)}" style="--lanes:${Math.max(lanesEnd.length, 1)}"><div class="wl-tax" aria-hidden="true">${ticks}</div><div class="wl-tl-lane">${gaps}${blocks}</div><i class="wl-scrub" aria-hidden="true"><b class="tnum"></b></i></div>`;
   };
   const moveItem = (key, date, to) => {
     if (key.startsWith('inc:')) { const id = key.slice(4); S.cur.day[id] = date; S.cur.time[id] = to; S.cur.tEdited.add(id); return true; }
@@ -1153,8 +1155,15 @@ export function openWellness(presetClient) {
     const b = e.target.closest('.wl-tb.drag'); if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const lane = b.parentElement, W = lane.getBoundingClientRect().width, a0 = mins(b.dataset.tt), x0 = e.clientX; let moved = false, to = b.dataset.tt;
     b.setPointerCapture?.(e.pointerId);
-    const mv = (ev) => { const dx = ev.clientX - x0; if (!moved && Math.abs(dx) < 4) return; moved = true; b.classList.add('moving'); to = fmtT(Math.max(T0, Math.min(T1 - 15, Math.round((a0 + (dx / W) * (T1 - T0)) / 15) * 15))); b.style.transform = `translateX(${dx}px)`; b.dataset.nt = to; };
-    const up = () => { b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); if (moved) { suppressTrackClick = true; setTimeout(() => { suppressTrackClick = false; }, 0); if (!commitMove(b, to)) paintFlow(); } };
+    const lbl = b.querySelector('.tnum'); let hud = null;
+    const mv = (ev) => {
+      const dx = ev.clientX - x0; if (!moved && Math.abs(dx) < 4) return;
+      if (!moved) { moved = true; hidePop(); b.classList.add('moving'); hud = document.createElement('i'); hud.className = 'wl-hud'; hud.setAttribute('aria-hidden', 'true'); hud.innerHTML = `<b class="tnum" style="top:${b.offsetTop - 30}px"></b>`; lane.append(hud); }
+      to = fmtT(Math.max(T0, Math.min(T1 - 15, Math.round((a0 + (dx / W) * (T1 - T0)) / 15) * 15))); // 15 min snap
+      const sx = ((mins(to) - a0) / (T1 - T0)) * W; b.style.transform = `translate3d(${sx}px,0,0)`; b.dataset.nt = to; if (lbl) lbl.textContent = to;
+      hud.style.transform = `translate3d(${b.offsetLeft + sx + b.offsetWidth / 2}px,0,0)`; hud.firstChild.textContent = to; hud.classList.add('on');
+    };
+    const up = () => { b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); if (hud) { const h = hud; h.classList.remove('on'); setTimeout(() => h.remove(), calm.matches ? 0 : 180); } if (moved) { suppressTrackClick = true; setTimeout(() => { suppressTrackClick = false; }, 0); if (!commitMove(b, to)) paintFlow(); } };
     b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   });
   let suppressTrackClick = false;
