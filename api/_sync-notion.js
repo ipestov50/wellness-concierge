@@ -35,8 +35,8 @@ export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
   const bearer = String(req.headers?.authorization || ''), secret = process.env.CRON_SECRET;
   if (!(secret && same(bearer, `Bearer ${secret}`))) { const who = await owner(req, res); if (!who) return; } // owner() has already answered 401/403
-  const { NOTION_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = process.env, db = (process.env.NOTION_DATABASE_ID || DEFAULT_DB).replace(/-/g, '');
-  if (!NOTION_TOKEN || !SUPABASE_URL || !key) return res.status(500).json({ error: 'not_configured', need: ['NOTION_TOKEN', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !process.env[k]) });
+  const NOTION_TOKEN = process.env.NOTION_TOKEN || process.env.NOTION_API_KEY, { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = process.env, db = (process.env.NOTION_DATABASE_ID || DEFAULT_DB).replace(/-/g, '');
+  if (!NOTION_TOKEN || !SUPABASE_URL || !key) return res.status(500).json({ error: 'not_configured', need: [!NOTION_TOKEN && 'NOTION_API_KEY', !SUPABASE_URL && 'SUPABASE_URL', !key && 'SUPABASE_SERVICE_ROLE_KEY'].filter(Boolean) });
   try {
     const pages = await notionPages(NOTION_TOKEN, db), rows = pages.map(rowOf).filter(Boolean);
     const h = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
