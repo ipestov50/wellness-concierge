@@ -646,7 +646,8 @@ export function openWellness(presetClient) {
   const stageCleanup = () => { S.edit = ''; S.customOpen = false; };
   const closeStage = (key, state) => {
     const st = S.steps[key], act = f.querySelector('#wl-qs .wl-act');
-    const finish = () => { st.state = state; stageCleanup(); S.manual = false; paintQs(); paintFlow(); };
+    // after closing a stage go to the NEXT open one after it, not back to the earliest unanswered stage (that sent the concierge to page 1 after jumping around)
+    const finish = () => { st.state = state; stageCleanup(); const i = STAGES.findIndex((x) => x.key === key), nxt = STAGES.slice(i + 1).find((x) => S.steps[x.key].state === 'open')?.key; S.active = nxt || nextStage(); S.manual = !!nxt; paintQs(); paintFlow(); };
     if (act && !matchMedia('(prefers-reduced-motion: reduce)').matches) { act.classList.add('leaving'); setTimeout(finish, 260); } else finish();
   };
   const compose = (en) => { en.answer = [...(en.sel || []), en.note].map((x) => String(x || '').trim()).filter(Boolean).join(' · ').slice(0, 300); en.done = !!en.answer; };
