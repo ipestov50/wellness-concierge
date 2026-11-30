@@ -18,9 +18,16 @@
       "destination": "/api/ideas?kind=analyze"
     },
     {
+      "source": "/api/sync-notion",
+      "destination": "/api/ideas?kind=sync-notion"
+    },
+    {
       "source": "/api/gamma-deck",
       "destination": "/api/ideas?kind=gamma-deck"
     }
+  ],
+  "crons": [
+    { "path": "/api/sync-notion", "schedule": "0 5 * * *" }
   ],
   "headers": [
     {

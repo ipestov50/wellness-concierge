@@ -6,6 +6,7 @@ import discovery from './_discovery.js';
 import gamma from './_gamma.js';
 import curate from './_curate.js';
 import analyze from './_analyze.js';
+import syncNotion from './_sync-notion.js';
 // import gammaDeck from './_gammaDeck.js'; // Gamma API is switched off for now (see GAMMA_API in js/wellness.js)
 
 // Категории идеи (для гостя и фильтров) и категории запросов приложения (для заготовки запроса)
@@ -42,6 +43,7 @@ export default async function handler(req, res) {
   if (kind === 'gamma') return gamma(req, res);
   if (kind === 'curate') return curate(req, res);
   if (kind === 'analyze') return analyze(req, res);
+  if (kind === 'sync-notion') return syncNotion(req, res);
   // if (kind === 'gamma-deck' || /gamma-deck/.test(req.url || '')) return gammaDeck(req, res);
   const auth = await owner(req, res); if (!auth) return;
   const id = String(req.body?.client_id || '');
