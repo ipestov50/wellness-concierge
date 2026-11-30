@@ -357,7 +357,9 @@ export function openWellness(presetClient) {
   const trackHtml = (r) => {
     // time-only pills have a fixed pixel width: the lane packing assumes the same width in minutes
     const need = Math.ceil(60 / Math.max(280, $('#wl-flow')?.clientWidth || 600) * (T1 - T0)) + 4;
-    const items = r.it.filter((x) => /^\d\d:\d\d$/.test(x[0])).map((x) => { const a = mins(x[0]); return { x, a, b: a + need }; }).sort((p, q) => p.a - q.a);
+    const arrive = r.it.find((x) => x[2] === 'fixed' && x[3] === 'arrival'), bridgeIt = arrive && r.it.find((x) => x[2] === 'bridge' && x[0] === arrive[0]);
+    if (bridgeIt) arrive[1] = `${arrive[1]} · ${bridgeIt[1]}`; // Arrival and its bridge start at the same minute: one pill, not two
+    const items = r.it.filter((x) => x !== bridgeIt && /^\d\d:\d\d$/.test(x[0])).map((x) => { const a = mins(x[0]); return { x, a, b: a + need }; }).sort((p, q) => p.a - q.a);
     const lanesEnd = []; items.forEach((i) => { let l = lanesEnd.findIndex((e) => e <= i.a); if (l < 0) { l = lanesEnd.length; lanesEnd.push(0); } lanesEnd[l] = i.b + 8; i.lane = l; });
     const ticks = [8, 12, 16, 20, 24].map((h) => `<i style="left:${pct(h * 60)}%"><b class="tnum">${String(h % 24).padStart(2, '0')}</b></i>`).join('');
     const blocks = items.map(({ x, a, b, lane }) => {
@@ -1061,7 +1063,7 @@ export function openWellness(presetClient) {
       return;
     }
     if (t.closest('#wl-go-gen')) return generate();
-    const sl = t.closest('[data-slot]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
+    const sl = t.closest('[data-slot*="|"]'); if (sl) { const [d, at] = sl.dataset.slot.split('|'); const sel = $('#wl_a_day'); if (sel) sel.value = d; f.elements.wl_a_time.value = at; const ti = $('#f-wl_a_time'); if (ti) ti.value = at; const ai = $('#wl_a_act'); ai.scrollIntoView({ block: 'center', behavior: 'smooth' }); ai.focus({ preventScroll: true }); toast(`Add what happens on ${dateLabel(d)} at ${at}, or open Curate & Export`); return; }
     if (t.closest('[data-reset-draft]')) return resetDraft();
     const au = t.closest('[data-af-undo]'); if (au) { const a = S.af.applied[+au.dataset.afUndo]; if (a) { a.undo?.(); S.af.dismissed.add(a.key); S.af.applied.splice(+au.dataset.afUndo, 1); paintQs(); paintFlow(); runExtract(); saveDraft(); } return; }
     const aok = t.closest('[data-af-ok]'); if (aok) { S.af.props[+aok.dataset.afOk]?.ok(); runExtract(); saveDraft(); return; }

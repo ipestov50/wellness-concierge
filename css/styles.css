@@ -4440,3 +4440,7 @@ body.is-standalone-cockpit .ov.wl #x { display: none !important; }
 
 /* Track: day forecast badge */
 .wl-wx { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1px rgba(31, 41, 38, .06); font: 500 11.5px/1.3 var(--f-body); color: #6B726E; font-variant-numeric: tabular-nums; vertical-align: 1px; cursor: default; }
+
+/* Track: the hover popover of the first row must not be clipped by the rounded day list */
+.wl-days:has(.wl-trk) { overflow: visible; }
+.ov.wl .wl-flowd:has(.wl-trk) { overflow: visible; }
