@@ -355,16 +355,21 @@ export function openWellness(presetClient) {
   // horizontal day track (07:00-24:00): blocks stack into lanes, anchors and included ideas can be dragged to a new time
   const T0 = 7 * 60, T1 = 24 * 60, pct = (m) => Math.max(0, Math.min(100, ((m - T0) / (T1 - T0)) * 100));
   const trackHtml = (r) => {
-    const items = r.it.filter((x) => /^\d\d:\d\d$/.test(x[0])).map((x) => { const a = mins(x[0]), fixed = x[2] === 'fixed' || x[2] === 'bridge', w = x[2] === 'slot' ? 90 : ({ dining: 90, spa: 90, activity: 120 })[x[3]] || (fixed ? 30 : 60); return { x, a, b: a + w }; }).sort((p, q) => p.a - q.a);
+    // time-only pills have a fixed pixel width: the lane packing assumes the same width in minutes
+    const need = Math.ceil(60 / Math.max(280, $('#wl-flow')?.clientWidth || 600) * (T1 - T0)) + 4;
+    const items = r.it.filter((x) => /^\d\d:\d\d$/.test(x[0])).map((x) => { const a = mins(x[0]); return { x, a, b: a + need }; }).sort((p, q) => p.a - q.a);
     const lanesEnd = []; items.forEach((i) => { let l = lanesEnd.findIndex((e) => e <= i.a); if (l < 0) { l = lanesEnd.length; lanesEnd.push(0); } lanesEnd[l] = i.b + 8; i.lane = l; });
     const ticks = [8, 12, 16, 20, 24].map((h) => `<i style="left:${pct(h * 60)}%"><b class="tnum">${String(h % 24).padStart(2, '0')}</b></i>`).join('');
     const blocks = items.map(({ x, a, b, lane }) => {
-      const [t, l, k, role, key, warn] = x, drag = key && (k === 'inc' || k === 'anchor'), left = pct(a), width = Math.max(pct(b) - left, 7);
-      const cls = `wl-tb k-${k}${warn ? ' warn' : ''}${drag ? ' drag' : ''}`, st = `left:${left}%;width:${Math.min(width, 100 - left)}%;top:${lane * 34}px`;
-      return k === 'slot' ? `<button type="button" class="${cls}" style="${st}" data-slot="${esc(key)}" title="Open window: tap to add"><span class="tnum">${esc(t)}</span> ✦ ${esc(l.replace(/^Open Window · /, ''))}</button>`
-        : `<button type="button" class="${cls}" style="${st}" ${drag ? `data-tkey="${esc(key)}" data-tdate="${esc(r.date)}" data-tt="${esc(t)}"` : ''} title="${esc(`${t} · ${l}${warn ? ' · ⚠ ' + warn : ''}`)}"><span class="tnum">${esc(t)}</span> ${esc(l)}${warn ? ' ⚠' : ''}</button>`;
+      const [t, l, k, role, key, warn] = x, drag = key && (k === 'inc' || k === 'anchor'), left = pct(a);
+      const cls = `wl-tb k-${k}${warn ? ' warn' : ''}${drag ? ' drag' : ''}`, st = `left:min(${left}%, calc(100% - 58px));top:${lane * 34}px`;
+      const dot = k === 'slot' ? 'slot' : ({ dining: 'dining', spa: 'spa', activity: 'act' })[role] || (k === 'fixed' || k === 'bridge' ? 'fix' : 'oth');
+      const xl = key && drag ? (xferLine(key, t).split(' · ')[0] || '') : '';
+      const pd = `data-ptl="${esc(l)}" data-pt="${esc(t)}" data-pk="${esc(k)}" data-pkey="${esc(key || '')}" data-pw="${esc(warn || '')}" data-px="${esc(xl)}"`;
+      return k === 'slot' ? `<button type="button" class="${cls}" style="${st}" data-slot="${esc(key)}" ${pd} aria-label="${esc(`Open window ${t}: tap to add`)}"><i class="wl-dot d-${dot}" aria-hidden="true"></i><span class="tnum">${esc(t)}</span></button>`
+        : `<button type="button" class="${cls}" style="${st}" ${drag ? `data-tkey="${esc(key)}" data-tdate="${esc(r.date)}" data-tt="${esc(t)}"` : ''} ${pd} aria-label="${esc(`${t} · ${l}${warn ? ' · conflict: ' + warn : ''}`)}"><i class="wl-dot d-${dot}" aria-hidden="true"></i><span class="tnum">${esc(t)}</span></button>`;
     }).join('');
-    return `<div class="wl-trk" data-date="${esc(r.date)}" style="--lanes:${Math.max(lanesEnd.length, 1)}"><div class="wl-tax" aria-hidden="true">${ticks}</div><div class="wl-tl-lane">${blocks}</div></div>`;
+    return `<div class="wl-trk" data-date="${esc(r.date)}" style="--lanes:${Math.max(lanesEnd.length, 1)}"><div class="wl-tax" aria-hidden="true">${ticks}</div><div class="wl-tl-lane">${blocks}</div><i class="wl-scrub" aria-hidden="true"><b class="tnum"></b></i></div>`;
   };
   const moveItem = (key, date, to) => {
     if (key.startsWith('inc:')) { const id = key.slice(4); S.cur.day[id] = date; S.cur.time[id] = to; S.cur.tEdited.add(id); return true; }
@@ -391,10 +396,10 @@ export function openWellness(presetClient) {
     const box = f.querySelector('#wl-audit'), a = S.an; if (!box) return;
     if (!a.res && !a.err) { box.innerHTML = ''; return; }
     if (a.err) { box.innerHTML = `<p class="wl-au-err" role="alert">${esc(a.err)}</p>`; return; }
-    const r = a.res, n = r.conflicts.length;
-    box.innerHTML = `<div class="wl-au ${r.status === 'clear' ? 'ok' : 'bad'}"><div class="wl-au-h"><b>${n ? `${n} ${n === 1 ? 'conflict' : 'conflicts'} to resolve` : '✓ Itinerary is clear'}</b><span class="tnum">Audited ${esc(a.at)}</span></div>
-      ${n ? `<ul class="wl-au-c">${r.conflicts.map((c) => `<li class="${c.severity}"><span class="wl-au-s">${c.severity === 'high' ? 'High' : 'Medium'}</span><b>${esc(c.title)}</b><p>${esc(c.detail)}</p></li>`).join('')}</ul>` : ''}
-      ${r.enhancements.length ? `<div class="wl-au-eh">Enhancements</div><ul class="wl-au-e">${r.enhancements.map((e) => `<li><b>${esc(e.slot)}</b><p>${esc(e.suggestion)}</p></li>`).join('')}</ul>` : ''}</div>`;
+    const r = a.res, cs = r.conflicts.slice(0, 3), es = r.enhancements.slice(0, 3), n = cs.length, min = !!a.min;
+    // compact strip: counts + one-line rows (conflicts, then tips) pinned above Track; tap a row to read it in full
+    box.innerHTML = `<div class="wl-au ${r.status === 'clear' ? 'ok' : 'bad'}${min ? ' min' : ''}"><div class="wl-au-h"><span class="wl-au-k">${n ? `<span class="wl-ap w">⚠ ${n}</span>` : '<span class="wl-ap g">✓ Clear</span>'}${es.length ? `<span class="wl-ap g">✦ ${es.length}</span>` : ''}</span><span class="tnum">${esc(a.at)}</span><button type="button" class="wl-au-t" data-au-toggle aria-expanded="${!min}" aria-label="${min ? 'Show audit' : 'Collapse audit'}">${min ? '▾' : '▴'}</button></div>
+      ${min ? '' : `${n ? `<ul class="wl-au-r wl-au-c">${cs.map((c) => `<li class="${c.severity}" tabindex="0" title="${esc(`${c.title}: ${c.detail}`)}"><i aria-hidden="true">⚠</i><b>${esc(c.title)}</b><span>${esc(c.detail)}</span></li>`).join('')}</ul>` : ''}${es.length ? `<ul class="wl-au-r wl-au-e">${es.map((e) => `<li tabindex="0" title="${esc(`${e.slot}: ${e.suggestion}`)}"><i aria-hidden="true">✦</i><b>${esc(e.slot)}</b><span>${esc(e.suggestion)}</span></li>`).join('')}</ul>` : ''}`}</div>`;
   };
   const runAnalyze = async () => {
     const a = S.an; if (a.busy) return;
@@ -409,7 +414,7 @@ export function openWellness(presetClient) {
     $('#wl-range').textContent = arrival() && departure() ? `${longDate(arrival())} → ${longDate(departure())}` : '';
     const goal = [val('wl_goal'), ...S.tags].filter(Boolean).join(' · '), notes = val('wl_notes'), caps = answered().length;
     const extra = [`<li class="wl-fx"><b>Party</b><span>${esc(partyText())}</span></li>`, S.occasion && `<li class="wl-fx"><b>Occasion</b><span>${esc(S.occasion)}</span></li>`, S.hotel && `<li class="wl-fx"><b>Hotel</b><span>${S.hotel === 'need' ? 'Recommendations needed' : esc(hotelFull() || 'Already booked')}</span></li>`, goal && `<li class="wl-fx"><b>Goal</b><span>${esc(goal.slice(0, 120))}</span></li>`, notes && `<li class="wl-fx"><b>Notes</b><span>${esc(notes.slice(0, 120))}${notes.length > 120 ? '…' : ''}</span></li>`, caps && `<li class="wl-fx"><b>Captured</b><span class="tnum">${caps} preference${caps === 1 ? '' : 's'}</span></li>`].filter(Boolean).join('');
-    saveDraft(); paintReady();
+    hidePop(); saveDraft(); paintReady();
     const notes2 = buildTripFlowNotes();
     box.innerHTML = rows.length ? `<div class="wl-fvt" role="group" aria-label="Timeline view"><button type="button" data-fview="list" aria-pressed="${S.flowView === 'list'}">List</button><button type="button" data-fview="track" aria-pressed="${S.flowView === 'track'}">Track</button></div><ol class="wl-days">${rows.map((r) => `<li class="wl-day"><b class="wl-dt">${esc(r.title)}</b>${r.it.length ? (S.flowView === 'track' ? trackHtml(r) : `<ul>${r.it.map(([t, l, k, role, key, warn]) => k === 'slot' ? `<li class="k-slot"><button type="button" class="wl-slot" data-slot="${esc(key)}"><span class="wl-slt">✦ ${esc(l)}</span><small>Suggested booking: ${esc(t)} · allows 25m transfer buffer — tap to add</small></button></li>` : `<li class="k-${k}"><span class="tnum">${esc(t)}</span><span class="wl-fl"><span class="wl-flt">${esc(l)}${warn ? `<i class="wl-wn" title="${esc(warn)}" aria-label="Conflict: ${esc(warn)}">⚠</i>` : ''}</span>${warn ? `<div class="wl-wnt">${esc(warn)}</div>` : ''}${notes2[role] ? `<div class="wl-flow-note">↳ ${esc(notes2[role])}</div>` : ''}${key ? xferHtml(key, t, role) : ''}</span></li>`).join('')}</ul>`) : ''}</li>`).join('')}</ol><ul class="wl-fxs">${extra}</ul>` : `<p class="wl-empty">${esc(T.flowEmpty)}</p><ul class="wl-fxs">${extra}</ul>`;
     const ec = $('#wl-ecbar'), need = bridge();
@@ -462,7 +467,7 @@ export function openWellness(presetClient) {
     if (l === '4+ bags / stroller or gear') return ['Mercedes V-Class', 'S-Class + luggage van'];
     return [];
   };
-  const vehicleChips = () => ['Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV', ...(S.luggage === '4+ bags / stroller or gear' ? ['S-Class + luggage van'] : []), 'No transfer needed'];
+  const vehicleChips = () => ['Mercedes S-Class', 'Mercedes V-Class', 'Luxury SUV', ...(S.luggage === '4+ bags / stroller or gear' ? ['S-Class + luggage van'] : []), 'Airport Fast-Track', 'No transfer needed'];
   const EXCLUSIVE = /^(no transfer needed|not needed|no preference|no restrictions|light \/ skip spa|thermal lounge is plenty|pure rest — skip sightseeing|pure rest — no sightseeing|no injuries — full-body reset)$/i;
   const ansOf = (k, tier) => entries(k).find((en) => en.tier === tier && !en.custom && en.done)?.answer || '';
   const coreQs = (k) => {
@@ -558,7 +563,7 @@ export function openWellness(presetClient) {
   const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [];
     return `<div class="wl-sq${en.done ? ' done' : ''}${en.fresh ? ' fresh' : ''}${en.tier === 3 ? ' deep' : ''}" data-id="${esc(en.id)}"><div class="wl-sqh"><span class="wl-sqn">${en.pet ? '🐾' : en.tier}</span><span class="wl-sqt">${en.tier === 3 ? '<em class="wl-dd">✦ Jarvis Deep-Dive</em>' : ''}${esc(en.text)}</span>${en.done ? '<span class="wq-st">✓</span>' : en.tier === 3 ? `<button type="button" class="wl-rf" data-refresh-q3="${k}" aria-label="Refresh this deep-dive question" title="Refresh"${S.steps[k].q3Busy ? ' disabled' : ''}>↻</button>` : ''}</div>
       ${en.contextTag ? `<span class="wq-tag tnum">${esc(en.contextTag)}</span>` : ''}${extras(en)}
-      <div class="wq-chips" role="group" aria-label="Select all that apply">${(en.chips || []).slice(0, 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}${!en.done && !sel.includes(c) && hintFor(c) ? ' hint' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}"${!en.done && !sel.includes(c) && hintFor(c) ? ' title="Suggested from the call notes"' : ''}>${esc(c)}</button>`).join('')}</div>
+      ${en.id === 'bridge-c1' ? '<span class="wl-subl wl-subv">Vehicle</span>' : ''}<div class="wq-chips" role="group" aria-label="${en.id === 'bridge-c1' ? 'Vehicle class' : 'Select all that apply'}">${(en.chips || []).slice(0, en.id === 'bridge-c1' ? 8 : 6).map((c) => `<button type="button" class="wq-c${rec.includes(c) ? ' rec' : ''}${!en.done && !sel.includes(c) && hintFor(c) ? ' hint' : ''}" data-ans="${esc(c)}" data-id="${esc(en.id)}" aria-pressed="${sel.includes(c)}"${!en.done && !sel.includes(c) && hintFor(c) ? ' title="Suggested from the call notes"' : ''}>${esc(c)}</button>`).join('')}</div>
       <input type="text" class="wq-input" data-id="${esc(en.id)}" data-note-in value="${esc(noteOf(en))}" placeholder="Or note the guest’s exact words…" autocomplete="off" enterkeyhint="done" aria-label="Guest answer"></div>`; };
   const q3Slot = (k) => {
     const q3 = q3Of(k), st = S.steps[k];
@@ -907,7 +912,7 @@ export function openWellness(presetClient) {
   // ---------- Interests: everything heard on the call, sorted by area; gaps show the next question; one tap fills an area ----------
   const heardText = () => [val('wl_notes'), val('wl_goal'), [...S.tags].join(' '), S.occasion, answered().map((a) => a.answer).join(' . ')].join(' . ');
   const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off, pet: petInfo() });
-  let setAnalyzeUI = () => {};
+  let setAnalyzeUI = () => {}, hidePop = () => {};
   const paintMap = () => {
     const box = f.querySelector('#wl-map'); if (!box) return;
     const mp = mapData(), qs = searchQueries(mp, val('wl_dest')), ae = document.activeElement;
@@ -1155,6 +1160,46 @@ export function openWellness(presetClient) {
   let suppressTrackClick = false;
   f.addEventListener('click', (e) => { if (suppressTrackClick && e.target.closest('.wl-tb')) { e.stopPropagation(); e.preventDefault(); } }, true);
   f.addEventListener('keydown', (e) => { const b = e.target.closest?.('.wl-tb.drag'); if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return; e.preventDefault(); const to = fmtT(Math.max(T0, Math.min(T1 - 15, mins(b.dataset.tt) + (e.key === 'ArrowRight' ? 15 : -15)))); const key = b.dataset.tkey, date = b.dataset.tdate; if (commitMove(b, to)) f.querySelector(`.wl-tb[data-tkey="${CSS.escape(key)}"]`)?.focus(); });
+  // Track: hover-intent frosted popover (mouse only, 180 ms) and a magnetic time scrubber; absolute + transform/opacity only, so nothing shifts
+  { let popT = 0, popHide = 0, pop = null, scrubRaf = 0;
+    hidePop = () => { clearTimeout(popT); clearTimeout(popHide); pop?.remove(); pop = null; };
+    const showPop = (b) => {
+      hidePop(); const d = b.dataset, lane = b.parentElement, [ttl, ...ven] = String(d.ptl || '').split(' · '), can = d.pkey && (d.pk === 'inc' || d.pk === 'anchor');
+      const p = document.createElement('div'); p.className = 'wl-pop'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'Event details');
+      p.innerHTML = `<b>${esc(ttl.replace(/^Open Window · /, '✦ '))}</b><span class="wl-pop-t tnum">${esc(d.pt)}</span>${ven.length ? `<span class="wl-pop-v">${esc(ven.join(' · '))}</span>` : ''}${d.pw ? `<span class="wl-pop-w">⚠ ${esc(d.pw)}</span>` : ''}${d.px ? `<span class="wl-pop-x tnum">↳ ${esc(d.px)}</span>` : ''}${can ? `<span class="wl-pop-a"><button type="button" data-pedit="${esc(d.pkey)}">Edit</button><button type="button" data-xo="${esc(d.pkey)}">${d.px ? 'Transfer' : '+ Transfer'}</button></span>` : d.pk === 'slot' ? '<span class="wl-pop-v">Tap to add a booking</span>' : ''}`;
+      lane.append(p); pop = p; p._for = b;
+      p.style.left = `${Math.max(0, Math.min(b.offsetLeft, lane.clientWidth - p.offsetWidth))}px`; p.style.top = `${b.offsetTop - p.offsetHeight - 6}px`; p.classList.add('on');
+    };
+    f.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const b = e.target.closest('.wl-tb');
+      if (b) { clearTimeout(popHide); if (pop && pop._for === b) return; clearTimeout(popT); popT = setTimeout(() => showPop(b), 180); }
+      else if (e.target.closest('.wl-pop')) clearTimeout(popHide);
+    });
+    f.addEventListener('pointerout', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (e.target.closest?.('.wl-tb, .wl-pop') && !e.relatedTarget?.closest?.('.wl-tb, .wl-pop')) { clearTimeout(popT); popHide = setTimeout(hidePop, 120); }
+      if (e.target.closest?.('.wl-trk') && !e.relatedTarget?.closest?.('.wl-trk')) f.querySelectorAll('.wl-scrub.on').forEach((x) => x.classList.remove('on'));
+    });
+    f.addEventListener('pointerdown', (e) => { if (e.target.closest?.('.wl-tb')) hidePop(); }, true);
+    f.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const trk = e.target.closest?.('.wl-trk'); if (!trk) return;
+      const sc = trk.querySelector('.wl-scrub'), lane = trk.querySelector('.wl-tl-lane'); if (!sc || !lane) return;
+      if (e.target.closest('.wl-pop') || e.target.closest('.wl-tb.moving')) { sc.classList.remove('on'); return; }
+      const cx = e.clientX; cancelAnimationFrame(scrubRaf);
+      scrubRaf = requestAnimationFrame(() => {
+        const r = lane.getBoundingClientRect(), x = Math.max(0, Math.min(r.width, cx - r.left)), m = Math.round((T0 + (x / r.width) * (T1 - T0)) / 5) * 5;
+        sc.style.transform = `translate3d(${x}px,0,0)`; sc.firstChild.textContent = fmtT(Math.min(T1 - 5, m)); sc.classList.add('on');
+      });
+    });
+    f.addEventListener('click', (e) => {
+      const ed = e.target.closest('[data-pedit]'); if (ed) { const key = ed.dataset.pedit; hidePop(); const b = [...f.querySelectorAll('.wl-tb.drag')].find((x) => x.dataset.tkey === key); b?.focus(); toast('Drag the time, or press ← → to shift 15 min'); return; }
+      const xo = e.target.closest('.wl-pop [data-xo]'); if (xo) { S.flowView = 'list'; try { localStorage.setItem('wl_fview', 'list'); } catch {} return; } // the transfer editor lives in the list view
+      if (e.target.closest('[data-au-toggle]')) { S.an.min = !S.an.min; paintAudit(); return; }
+      const li = e.target.closest('.wl-au-r li'); if (li) li.classList.toggle('open');
+    }, true);
+  }
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); runExtract(); setStatus('idle', 'Waiting for the call brief'); paintQs();

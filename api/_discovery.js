@@ -12,7 +12,7 @@ export const STAGES = [
   { key: 'bridge', label: 'Arrival & First Hours', plan: 'Probe the special occasion and the in-suite welcome amenities (still or sparkling water, herbal infusions, Champagne, flowers, a child welcome treat when party.kids > 0), building on the transfer and first-hours answers.' },
   { key: 'culture', label: 'City & Cultural Discovery', plan: 'Tailor to the destination plus the pace (Q1) and the draw (Q2) answers and any Stage 1 occasion: for example private after-hours gallery access versus a neighbourhood design walk. An indoor pivot if rain or cold is noted.' },
   { key: 'wellness', label: 'Body, Spa & Recovery', plan: 'Sensory and safety nuance: aroma or scent sensitivities, pressure preference, a private couple\'s suite, or an injury and contraindication check. Respect the Stage 1 thermal-lounge choice and the Stage 2 walking intensity.' },
-  { key: 'dining', label: 'Dining & Stop-List', plan: 'Dining personalisation only (no spa, massage or music): seating such as chef\'s counter, terrace or corner booth, wine versus zero-proof pairing, tasting menu versus a la carte, pacing and timing, calibrated to the guest\'s format, cuisine and benchmark restaurants. Respect the stop-list.' },
+  { key: 'dining', label: 'Dining & Stop-List', plan: 'Dining personalisation only (no spa, massage or music): seating and atmosphere such as chef\'s counter, terrace, lively main room or discreet corner, wine versus zero-proof pairing, pacing and timing, calibrated to the guest\'s format, cuisine and benchmark restaurants. Respect the stop-list.' },
   { key: 'transfers', label: 'Departure & Seamless Exit', plan: 'The final departure-day touch: in-suite breakfast, gourmet gifts or souvenirs to pack, or luggage assistance. If departureTime is empty, do not assume a flight time.' },
 ];
 const KEYS = STAGES.map((s) => s.key);
@@ -68,6 +68,8 @@ export default async function handler(req, res) {
     const order = KEYS.indexOf(stage.key);
     const prior = (Array.isArray(b.priorStagesCaptured) ? b.priorStagesCaptured : []).slice(0, 5).filter((g) => KEYS.indexOf(g?.stage) > -1 && KEYS.indexOf(g.stage) < order)
       .map((g) => ({ stage: str(g.label, 40) || g.stage, answers: (Array.isArray(g.answers) ? g.answers : []).slice(0, 8).map((x) => ({ question: str(x?.question, 160), answer: str(x?.answer, 240) })).filter((x) => x.answer) })).filter((g) => g.answers.length);
+    const energetic = stage.key === 'dining' && /high-energy|zuma|nobu|client hosting|buzz|social/i.test(`${q1} ${q2} ${t.notes}`); // never offer a menu-format choice to a lively, social table
+    const menuTalk = (o) => energetic && /tasting|[àa] la carte|set menu|menu format/i.test(`${o?.text} ${(o?.chips || []).join(' ')}`);
     const d = await dossier(auth, b.client_id, list(b.allergies, 20));
     const ctx = {
       stage: { key: stage.key, title: stage.label, deepDivePlan: stage.plan },
@@ -90,15 +92,16 @@ Rules:
 - If ctx.occasion is set (birthday, anniversary, business + rest, family milestone) let it shape the question; if hotelStatus is "need", accommodation is still open, so keep it in mind for the welcome stage.
 - If ctx.hotelName is set, the guest stays there (already city-anchored): use its real neighbourhood for distances and walking times; never invent facts about the hotel.
 - If ctx.occasion is "Business + Rest": for City & Cultural Discovery keep the question about practical executive logistics (executive lounge access, quiet call spaces, seamless transitions between meetings); for Dining keep it about seating, discretion or timing. NEVER ask about the bill, billing, invoicing or pre-settling payment in any stage: the fixed Dining question already offers it.
-- If the stage is Dining & Stop-List, the question is about DINING personalisation only: seating (chef's counter, terrace, corner booth), wine versus zero-proof pairing, pacing and timing, or the level of buzz, built on Q1, Q2 and ctx.benchmarkRestaurants when set. NEVER mention spa, massage, treatments, scents, aromatherapy or ambient music in a Dining question.
+- If the stage is Dining & Stop-List, the question is about DINING personalisation only, scoped strictly to SEATING and ATMOSPHERE: terrace, lively main room, discreet corner or chef's counter; pacing and timing; cocktail or wine versus zero-proof pairing; the level of buzz. Build it on Q1, Q2 and ctx.benchmarkRestaurants when set. NEVER mention spa, massage, treatments, scents, aromatherapy or ambient music in a Dining question.
+- Dining, high-energy or social: when the Q1 or Q2 answer (or the notes) says high-energy, Zuma / Nobu vibe, buzzy, social or client hosting, NEVER ask about "tasting menu versus à la carte", menu format, set menus or chef's recommendations: those restaurants run shared plates and a la carte by design. Ask about where they sit (terrace, lively main room, discreet corner or counter), the pacing of the evening, or cocktail versus wine versus zero-proof instead. Chips must be seating, atmosphere or drinks, never menu formats.
 - If the stage is Body, Spa & Recovery, the question MUST be sensory personalisation tailored to the Q1 and Q2 answers: preferred aromatherapy scent (eucalyptus, lavender or unscented), massage pressure level, therapist gender preference, or ambient music and temperature. Never re-ask modality, areas of tension or timing.
 - Use the real details: destination geography and season, arrivalTime and departureTime (either may be null: never assume a time), party, the goal in the guest's words, fixed anchors and spontaneousCallNotes (any language).
 - Never ask what thisStageAnswersSoFar, otherStageAnswers, guestProfile or the notes already tell you.
 - contextTag: uppercase badge starting "RE: " naming what shaped the question.
 - Also fill signals from spontaneousCallNotes (weather rain/cold/heat/snow, repeatVisit, music, dishes, drinks) when the notes say so.
 - Never use the guest's name; never invent facts about the guest.`,
-      ctx, Q_SCHEMA, { temperature: 0.6, budget: 0, valid: (o) => o && typeof o.text === 'string' && words(o.text) <= 14 && Array.isArray(o.chips) && o.chips.length >= 2 });
-    const ok = out?.text && words(out.text) <= 14;
+      ctx, Q_SCHEMA, { temperature: 0.6, budget: 0, valid: (o) => o && typeof o.text === 'string' && words(o.text) <= 14 && Array.isArray(o.chips) && o.chips.length >= 2 && !menuTalk(o) });
+    const ok = out?.text && words(out.text) <= 14 && !menuTalk(out);
     const questions = ok ? [{ stage: stage.key, tier: 3, text: String(out.text).slice(0, 160), chips: list(out.chips, 3, 24), contextTag: str(out.contextTag, 40).toUpperCase() }] : [];
     return res.status(200).json({ questions, signals: cleanSignals(out?.signals) });
   } catch (e) {
