@@ -130,7 +130,7 @@ export default async function handler(req, res) {
     };
     const pre = preCheck(tl, t);
     ctx.alreadyFlagged = pre.map((p) => `${p.title}: ${p.detail}`);
-    const out = await askFast(gfetch, auth, [FLASH, LITE], SYSTEM(await buildJarvisSystemPrompt({ destination: t.destination, auth })), ctx, SCHEMA, { temperature: 0.3, budget: 0, valid: (o) => o && Array.isArray(o.conflicts) && Array.isArray(o.enhancements) });
+    const out = await askFast(gfetch, auth, [FLASH, LITE], SYSTEM(await buildJarvisSystemPrompt({ destination: t.destination, auth, guest: { goal: t.goalText, occasion: t.occasion, favoriteRestaurants: t.favoriteRestaurants, stopList: d.stop } })), ctx, SCHEMA, { temperature: 0.3, budget: 0, valid: (o) => o && Array.isArray(o.conflicts) && Array.isArray(o.enhancements) });
     if (process.env.JARVIS_DEBUG && Array.isArray(out?._reasoning)) console.log('[jarvis _reasoning]', out._reasoning.slice(0, 20)); // server log only: clean() never copies it to the response
     return res.status(200).json(clean(out, tl, t.departureTime, pre));
   } catch (e) {

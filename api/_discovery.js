@@ -85,7 +85,7 @@ export default async function handler(req, res) {
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
       otherStageAnswers: answeredIn.filter((x) => x.stage !== stage.key).map(({ stage: s, question, answer }) => ({ stage: s, question, answer })),
     };
-    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth });
+    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth, guest: { goal: t.goalText, occasion: t.occasion, favoriteRestaurants: t.favoriteRestaurants, stopList: d.stop } });
     const out = await askFast(gfetch, auth, [FLASH, LITE],
       `${head}
 

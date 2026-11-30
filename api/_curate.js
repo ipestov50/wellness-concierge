@@ -41,7 +41,7 @@ export default async function handler(req, res) {
       party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, benchmarkRestaurants: t.favoriteRestaurants || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverRecommend: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes, signalsFromNotes: b.signals && typeof b.signals === 'object' ? cleanSignals(b.signals) : null, capturedAnswers: answers, alreadySuggestedNeverRepeat: exclude,
     };
-    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth });
+    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth, guest: { goal: t.goalText, occasion: t.occasion, favoriteRestaurants: t.favoriteRestaurants, stopList: d.stop } });
     const out = await askJSON(gfetch, auth, [FLASH, LITE],
       `${head}
 

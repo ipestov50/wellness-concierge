@@ -57,7 +57,8 @@ export function getJarvisConstitution(rules = JARVIS_RULES) {
 }
 
 // Constitution + the city and partner knowledge for this destination (empty when the knowledge table is not available).
-export async function buildJarvisSystemPrompt({ destination = '', auth = '' } = {}) {
-  const knowledge = await fetchConciergeKnowledge(destination, auth);
+// guest: the brief signals (goal, occasion, favoriteRestaurants, stopList, guestResponses) that ground a new city's auto-generated rules.
+export async function buildJarvisSystemPrompt({ destination = '', auth = '', guest = {} } = {}) {
+  const knowledge = await fetchConciergeKnowledge(destination, { ...guest, auth, generate: true });
   return knowledge ? `${getJarvisConstitution()}\n\n${knowledge}` : getJarvisConstitution();
 }
