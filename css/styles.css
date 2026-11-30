@@ -4444,3 +4444,5 @@ body.is-standalone-cockpit .ov.wl #x { display: none !important; }
 /* Track: the hover popover of the first row must not be clipped by the rounded day list */
 .wl-days:has(.wl-trk) { overflow: visible; }
 .ov.wl .wl-flowd:has(.wl-trk) { overflow: visible; }
+
+.wl-st.done.on i { background: rgba(255, 255, 255, .22); color: var(--tp-acc-ink); }

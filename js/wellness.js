@@ -143,7 +143,8 @@ export function openWellness(presetClient) {
   const answered = () => STAGES.flatMap((x) => entries(x.key).filter((en) => en.done).map((en) => ({ stage: x.key, tier: en.tier, category: x.label, text: en.text, answer: en.answer, custom: !!en.custom, id: en.id })));
   const nextStage = () => STAGES.find((x) => S.steps[x.key].state === 'open')?.key || '';
   // активный этап — первый открытый по порядку, пока консьерж сам не перешёл к другому
-  const ensureActive = () => { const ok = S.steps[S.active]?.state === 'open'; if (!ok || !S.manual) S.active = nextStage(); };
+  // a stage the concierge opened by hand stays on screen even when it is already done (✓): looking back must not change its state
+  const ensureActive = () => { const sv = S.steps[S.active]?.state, ok = sv === 'open' || (S.manual && sv === 'done'); if (!ok || !S.manual) S.active = nextStage(); };
   const party = () => ({ adults: S.adults, kids: S.kids, kidsAges: S.kids ? val('wl_ages') : '' });
   const partyText = () => `${S.adults} adult${S.adults === 1 ? '' : 's'}${S.kids ? `, ${S.kids} kid${S.kids === 1 ? '' : 's'}${val('wl_ages') ? ` (${val('wl_ages')})` : ''}` : ''}`;
 
@@ -568,7 +569,7 @@ export function openWellness(presetClient) {
   const coreDone = (k) => [1, 2].every((n) => std(k).some((en) => en.tier === n && en.done)); // Q3 fires only when BOTH Q1 and Q2 are answered
   const paintStepper = () => {
     $('#wl-stepper').innerHTML = hasBrief() ? STAGES.map((x, i) => {
-      const st = S.steps[x.key], cls = st.state === 'done' ? 'done' : st.state === 'skipped' ? 'skip' : x.key === S.active ? 'on' : '';
+      const st = S.steps[x.key], cls = st.state === 'done' ? (x.key === S.active ? 'done on' : 'done') : st.state === 'skipped' ? 'skip' : x.key === S.active ? 'on' : '';
       return `<button type="button" class="wl-st ${cls}" data-stage="${x.key}"${x.key === S.active ? ' aria-current="step"' : ''}><i aria-hidden="true">${st.state === 'done' ? '✓' : i + 1}</i><span>${x.short}</span></button>`;
     }).join('') : '';
   };
@@ -1050,7 +1051,7 @@ export function openWellness(presetClient) {
     const stp = t.closest('.wl-st');
     if (stp) {
       const k = stp.dataset.stage, st = S.steps[k];
-      if (st.state !== 'open') st.state = 'open'; // reopen a finished or skipped stage
+      if (st.state === 'skipped') st.state = 'open'; // a skipped stage has nothing to lose; a finished one (✓) keeps its tick when you only look back at it
       S.active = k; S.manual = true; stageCleanup(); paintQs();
       if (!q3Of(k) && coreDone(k)) fetchQ3(k);
       return;
