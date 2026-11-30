@@ -1,6 +1,7 @@
 // ✦ Curated Suggestions: up to 5 balanced, destination-accurate ideas across the whole trip (bridge, city & culture, wellness, dining, service touch) the concierge can approve before the Gamma export.
 // Owner only. The guest's name never reaches the AI. Suggestions are proposals only: they never create bookings.
 import { gfetch, FLASH, LITE } from './_cache.js';
+import { buildJarvisSystemPrompt } from './_jarvis_constitution.js';
 import { owner, askJSON, norm } from './_owner.js';
 import { parseTrip, parseAnchors, tripDates, bridgeNeeded, dossier, list, str, cleanSignals } from './_wellness.js';
 
@@ -8,7 +9,8 @@ const KINDS = ['bridge', 'culture', 'wellness', 'dining', 'touch'];
 const FOCUS = { culture: 'City & culture: an insider museum, architectural walk, private atelier or neighbourhood gem', wellness: 'Signature wellness: a spa, thermal or treatment experience', dining: 'Culinary gem: a restaurant, tasting or market experience', touch: 'Service touch or morning bridge: an in-suite, chauffeur or arrival VIP detail' };
 const SCHEMA = {
   type: 'OBJECT',
-  properties: { suggestions: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+  propertyOrdering: ['_reasoning', 'suggestions'],
+  properties: { _reasoning: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Written BEFORE the suggestions: one line per idea you are considering, stating whether it passes physiology and pacing, safety and preferences, and insider quality. Drop any idea that fails' }, suggestions: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
     kind: { type: 'STRING', enum: KINDS },
     title: { type: 'STRING', description: 'Short guest-facing title in English, up to 60 characters' },
     venueName: { type: 'STRING', nullable: true, description: 'Real venue name in the destination, only if you are confident it exists; null for a service touch or when unsure' },
@@ -17,7 +19,7 @@ const SCHEMA = {
     about: { type: 'STRING', description: 'READ ALOUD on the call: what this place or service actually is, in plain spoken English, 1 or 2 short sentences, max 160 characters. Concrete: what it looks like, what you do there.' },
     pitch: { type: 'STRING', description: 'READ ALOUD on the call: why I recommend it to this guest, in the first person, addressed to the guest as "you", 1 or 2 short sentences, max 200 characters, built on one real preference they stated' },
   }, required: ['kind', 'title', 'why', 'about', 'pitch'] } } },
-  required: ['suggestions'],
+  required: ['_reasoning', 'suggestions'],
 };
 
 export default async function handler(req, res) {
@@ -39,14 +41,21 @@ export default async function handler(req, res) {
       party: t.party, occasion: t.occasion || null, hotelStatus: t.hotelStatus || null, hotelName: t.hotelName || null, benchmarkRestaurants: t.favoriteRestaurants || null, luggage: t.luggage || null, guestGoalInTheirWords: t.goalText || null, goalTags: t.goals, fixedAnchors: parseAnchors(b.fixedAnchors, { from: t.from, to: t.to }),
       stopListNeverRecommend: d.stop, guestProfile: d.profile, spontaneousCallNotes: t.notes, signalsFromNotes: b.signals && typeof b.signals === 'object' ? cleanSignals(b.signals) : null, capturedAnswers: answers, alreadySuggestedNeverRepeat: exclude,
     };
+    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth });
     const out = await askJSON(gfetch, auth, [FLASH, LITE],
-      `You are a senior Les Clefs d'Or concierge curating a 360° wellness trip (city, culture, wellness, dining and service), to be approved by the concierge before the proposal is written.
+      `${head}
+
+You are a senior Les Clefs d'Or concierge curating a 360° wellness trip (city, culture, wellness, dining and service), to be approved by the concierge before the proposal is written.
 ${slot ? `Return exactly 1 fresh replacement of kind "${slot}": ${SLOT[slot]}. It must be genuinely different from everything in alreadySuggestedNeverRepeat (different venue, different idea).\n` : focus ? `Return exactly 2 fresh alternatives, ALL in this one category: ${FOCUS[focus]}. Use kind "${focus}"${focus === 'touch' && bridge ? ' (or "bridge" for a pre-check-in morning experience)' : ''}. Never repeat anything in alreadySuggestedNeverRepeat.\n` : `Return up to 5 diverse, destination-authentic recommendations spanning the full trip, one per kind:
 ${bridge ? '- "bridge": a pre-check-in morning experience from the arrival time until about 15:00 (scenic private chauffeur orientation, a quiet private gallery, or thermal lounge & breakfast), matching the Arrival & First Hours answers.\n' : ''}- "culture": an insider museum, architectural walk, private atelier or neighbourhood gem tailored to the City & Cultural Discovery answers (if the guest chose pure rest, make it a very gentle, short neighbourhood moment).
 - "wellness": a signature spa, thermal or treatment experience tailored to the Body, Spa & Recovery answers (pressure, timing, children's care).
 - "dining": a culinary gem tailored to the Dining & Stop-List answers.
 - "touch": a proactive, unrequested VIP service detail (in-suite welcome, chauffeur detail, sommelier note, or a child amenity when party.kids > 0).
-`}Rules:
+`}Reasoning (fill "_reasoning" FIRST, then the suggestions): verify every idea against three checks and drop any that fails.
+1. Physiology and pacing: no spa, massage or intense activity within 90 minutes after a meal; keep the 75-90 minute buffer after arrivalTime; leave 60-90 minutes of evening transition before fine dining.
+2. Safety and preferences: strictly honour stopListNeverRecommend and any injury or sensitivity in capturedAnswers; anchor to the hotel's area (hotelName) and to the taste profile of benchmarkRestaurants.
+3. Insider quality: specific, atmospheric, Les Clefs d'Or caliber venues and experiences; replace generic tourist filler with something a seasoned local concierge would book.
+Rules:
 ${t.hotelStatus === 'need' ? '- The guest still needs a hotel: include ONE "touch" idea that is a real hotel recommendation in the destination matching the goal (put "hotel" in its title).\n' : ''}${t.hotelName ? `- The guest stays at ${t.hotelName}: judge distances and neighbourhoods from there and prefer places within a short chauffeur drive.\n` : ''}${t.occasion ? `- The occasion is ${t.occasion}: let the service touch celebrate it discreetly.\n` : ''}- Real places only, in or very near the destination, and only if you are confident they exist; otherwise leave venueName null and describe the exact type of place. Never invent venues.
 - Strictly respect stopListNeverRecommend (guest and family allergies, diet, health) and everything in capturedAnswers and spontaneousCallNotes (weather, repeat visit: choose insider gems then, favourite music and dishes).
 - TASTE BENCHMARK: if ctx.benchmarkRestaurants is set, or spontaneousCallNotes mention favourite venues (for example Zuma, Nobu, LPM, Cipriani, Aman), calibrate every dining recommendation to that exact culinary DNA, lighting, crowd energy and service style, found in ${t.destination}. Still never invent venues.

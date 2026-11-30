@@ -3,6 +3,7 @@
 // carrying every earlier stage forward (Stage N → N+1). Flight times are optional.
 // It also reads the free-form call notes for signals (weather, repeat visit, music, dishes). Owner only; the guest's name never reaches the AI.
 import { gfetch, FLASH, LITE } from './_cache.js';
+import { buildJarvisSystemPrompt } from './_jarvis_constitution.js';
 import { owner, askJSON } from './_owner.js';
 import { askFast } from './_groq.js';
 import { LUGGAGE, OCCASIONS, cleanExtract } from '../js/notes-extract.js';
@@ -19,13 +20,15 @@ const KEYS = STAGES.map((s) => s.key);
 const SIGNALS = { type: 'OBJECT', properties: { weather: { type: 'STRING', description: 'One of rain, cold, heat, snow, or an empty string' }, repeatVisit: { type: 'BOOLEAN' }, music: { type: 'ARRAY', items: { type: 'STRING' } }, dishes: { type: 'ARRAY', items: { type: 'STRING' } }, drinks: { type: 'ARRAY', items: { type: 'STRING' } } } };
 const Q_SCHEMA = {
   type: 'OBJECT',
+  propertyOrdering: ['_reasoning', 'text', 'chips', 'contextTag', 'signals'],
   properties: {
+    _reasoning: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Written BEFORE the question: what is already captured (goal, occasion, stop-list, favourite restaurants, arrival time, hotel, earlier answers), what is still unknown, and why the chosen question is the highest-leverage one' },
     text: { type: 'STRING', description: 'ONE natural spoken English question, 8 to 12 words, razor-sharp, warm, zero fluff' },
     chips: { type: 'ARRAY', items: { type: 'STRING' }, description: 'Exactly 3 short tailored quick answers in English, up to 24 characters each' },
     contextTag: { type: 'STRING', description: 'Uppercase badge starting with "RE: " saying what shaped the question, max 34 characters' },
     signals: SIGNALS,
   },
-  required: ['text', 'chips', 'contextTag'],
+  required: ['_reasoning', 'text', 'chips', 'contextTag'],
 };
 const EXTRACT = { type: 'OBJECT', description: 'Facts the notes literally state, in English. Omit every field that is not stated', properties: {
   luggage: { type: 'STRING', enum: LUGGAGE, description: 'Only when the notes state it. Omit otherwise' },
@@ -82,8 +85,15 @@ export default async function handler(req, res) {
       thisStageAnswersSoFar: answeredIn.filter((x) => x.stage === stage.key).map(({ tier, question, answer }) => ({ tier, question, answer })),
       otherStageAnswers: answeredIn.filter((x) => x.stage !== stage.key).map(({ stage: s, question, answer }) => ({ stage: s, question, answer })),
     };
+    const head = await buildJarvisSystemPrompt({ destination: t.destination, auth });
     const out = await askFast(gfetch, auth, [FLASH, LITE],
-      `You are a senior Les Clefs d'Or concierge on a LIVE English call with a guest planning a wellness trip. The first two questions of this stage were fixed and have been answered (stageQ1Answer, stageQ2Answer). Write ONE deeper, personalised follow-up question: the stage's third "Jarvis Deep-Dive", following ctx.stage.deepDivePlan and building directly on BOTH answers plus the cascade in priorStagesCaptured (what the guest chose in earlier stages: occasion, arrival bridge, city pace, spa choices).
+      `${head}
+
+You are a senior Les Clefs d'Or concierge on a LIVE English call with a guest planning a wellness trip. The first two questions of this stage were fixed and have been answered (stageQ1Answer, stageQ2Answer). Write ONE deeper, personalised follow-up question: the stage's third "Jarvis Deep-Dive", following ctx.stage.deepDivePlan and building directly on BOTH answers plus the cascade in priorStagesCaptured (what the guest chose in earlier stages: occasion, arrival bridge, city pace, spa choices).
+Questioning standard: fill "_reasoning" FIRST. Audit what is ALREADY captured (guestGoalInTheirWords, occasion, stopListNeverMention, benchmarkRestaurants, arrivalTime, hotelName, interestMap, earlier answers) so you NEVER ask a redundant question, then pick the single highest-leverage question for this stage:
+- Arrival & First Hours: check arrival decompression needs when arrivalTime is early or late, or the flight is long-haul.
+- Dining: for high-energy or social dining (Zuma, Nobu, client hosting) focus on table placement, pacing and vibe; never the cliché "tasting menu or a la carte".
+- Body, Spa & Recovery: subtly probe physical sensitivities or injuries, or the preferred recovery style (active or restorative).
 Think silently before writing: (1) what is already known (ctx.interestMap.heard, the answers, the notes); (2) which single missing fact would most change which venue, treatment or activity you would pick; (3) ask exactly that, so the answer can go straight into a place search (cuisine, format, atmosphere, duration, time of day). Notice tensions between answers (for example an unhurried pace but a packed wish list) and probe them gently instead of ignoring them.
 Rules:
 - ctx.interestMap.heard lists interests the guest has already shown; ctx.interestMap.gaps lists areas not known yet. Pick the gap most relevant to this stage (City & Cultural Discovery: pace, culture, active; Body, Spa & Recovery: wellness, avoid; Dining: dining, vibe; Arrival: occasion; Departure: the last personal touch) and ask about it. If no relevant gap remains, deepen the strongest heard interest into one concrete, searchable choice. Never ask about anything already in heard.

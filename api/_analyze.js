@@ -1,13 +1,16 @@
 // ✦ Analyze: Jarvis audit of the Live Trip Flow: risky timing, clashes and missed enhancements. Owner only; the guest's name never reaches the AI.
 // Routed through api/ideas.js (kind "analyze") because Vercel Hobby allows at most 12 functions.
 import { gfetch, FLASH, LITE } from './_cache.js';
+import { buildJarvisSystemPrompt } from './_jarvis_constitution.js';
 import { owner } from './_owner.js';
 import { askFast } from './_groq.js';
 import { parseTrip, parseAnchors, tripDates, bridgeNeeded, dossier, list, str } from './_wellness.js';
 
 const SCHEMA = {
   type: 'OBJECT',
+  propertyOrdering: ['_reasoning', 'status', 'conflicts', 'enhancements'],
   properties: {
+    _reasoning: { type: 'ARRAY', items: { type: 'STRING' }, description: 'One line per trip date, in order, "YYYY-MM-DD: ...": what is booked and whether it clashes. Written BEFORE any conflict' },
     status: { type: 'STRING', enum: ['conflicts_found', 'clear'] },
     conflicts: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
       severity: { type: 'STRING', enum: ['high', 'medium'] },
@@ -19,26 +22,27 @@ const SCHEMA = {
       suggestion: { type: 'STRING', description: 'One concrete, guest-specific tip in ONE line, at most 12 words, max 90 characters' },
     }, required: ['slot', 'suggestion'] } },
   },
-  required: ['status', 'conflicts', 'enhancements'],
+  required: ['_reasoning', 'status', 'conflicts', 'enhancements'],
 };
-const SYSTEM = `You are a Senior Les Clefs d'Or Concierge Auditor. Audit the trip in ctx (timeline, anchors, approved suggestions, attached transfers, open windows, stop-list, sensitivities, notes) for risk and timing, then suggest enhancements. Reply with strict JSON only.
-Conflicts (severity "high" = the plan breaks or endangers the guest; "medium" = tight or uncomfortable):
-- Dates are strict: ctx.scheduleByDate groups every item by its exact date. Compare items ONLY within the same date. NEVER compare a time on one date with a time on another (an arrival on day 1 has nothing to do with an event on day 2).
-- The numeric timing checks (overlaps, under 25 minutes between two bookings, first booking within 75 minutes of landing, last booking within 2.5 hours of departure) are done separately in code and appear in ctx.alreadyFlagged. Do NOT report those again.
-- Human and hospitality logic is YOUR job. Flag only real clashes: a spa treatment, massage or intense workout within 90 minutes after a heavy lunch or dinner; two heavy sit-down meals back to back; a yacht, terrace, garden or other outdoor plan on a day whose ctx.weatherByDate says rain, storm or snow; a late night out before a very early flight. A gap of 2.5 to 3 hours between two items (for example 16:30 hammam, 19:30 dinner) is ideal pacing: NEVER call it tight.
-- Landing and rest: a treatment or activity straight after a long flight without a bridge; strenuous activity on arrival day.
-- Departure: the airport transfer must leave about 3 hours before the flight; flag anything that runs into it, a missing late check-out, or a departure time that is not confirmed. An airport transfer that leaves 2.5 to 3.5 hours before departureTime (for example a 12:00 transfer for a 15:00 flight) is OPTIMAL: NEVER flag its timing as a conflict or suggest moving it.
-- Pace: too many items in one day for the guest's pace, or a drive between two venues that cannot fit the gap between them.
-- Safety and stop-list: anything touching an allergy, injury or sensitivity in ctx; treatments contraindicated by the stated injuries; venues that clash with ctx.stopListNeverMention.
-- Venue realities: closed days and typical opening hours (museums on Mondays, lunch-only or dinner-only venues), seasonal limits, and a transfer that does not match the party size or luggage.
-Rules:
-- ctx.scheduleByDate is the authoritative day-by-day list (keys YYYY-MM-DD, items sorted by HH:MM; it merges fixed anchors, approved suggestions and the timeline). Before you call a day or window empty, unplanned or "without activities", read that day's list: if any item exists at or near that time (for example a 09:00 anchor on arrival day), it is NOT empty and you must not say so. Judge gaps only from real times in that list.
-- Self-contradiction guard: never emit a conflict whose fix is to move an item to the exact HH:MM it already has in ctx. If the item is already at the right time, there is no conflict.
-- Use only what ctx states. Never invent bookings, venues or facts about the guest. If you are unsure whether something is a problem, leave it out.
-- Each conflict: title like "09:00 Arrival → 09:30 Spa", detail with the exact fix and a realistic time (for example "Shift spa to 11:00+"). At most 3 conflicts, worst first. Every title and detail is read aloud on a live call: ONE line, at most 12 words, no filler.
+const SYSTEM = (head) => `${head}
+
+# Procedure
+Audit the trip in ctx (timeline, anchors, approved suggestions, attached transfers, open windows, stop-list, sensitivities, notes, weather). Reply with strict JSON only.
+1. First fill "_reasoning": one short string per trip date, in date order, written as "YYYY-MM-DD: what is booked, whether anything clashes, whether the day has real free time". Think about each day separately here before judging anything.
+2. Then fill "status", "conflicts" and "enhancements" from that reasoning only.
+
+# What you check
+- ctx.scheduleByDate is the authoritative day-by-day list (keys YYYY-MM-DD, sorted by HH:MM; it merges fixed anchors, approved suggestions and the timeline). Before calling a day or window empty, read that day's list: if any item exists at or near that time, it is NOT empty.
+- The numeric timing checks (overlaps, under 25 minutes between two bookings, first booking within 75 minutes of landing, last booking within 2.5 hours of departure) are done separately in code and listed in ctx.alreadyFlagged. Do NOT report those again.
+- Your job is human and hospitality logic: the physiology, weather and safety rules above, two heavy sit-down meals back to back, a late night before a very early flight, a venue that is closed that day or season, a transfer that does not match the party size or luggage, too many items for the guest's pace.
+- Severity "high" = the plan breaks or endangers the guest; "medium" = tight or uncomfortable.
+
+# Output rules
+- Use only what ctx states. Never invent bookings, venues or facts about the guest. If unsure whether something is a problem, leave it out.
+- Each conflict: title like "09:00 Arrival -> 09:30 Spa", detail with the exact fix and a realistic time. At most 3 conflicts, worst first. Every title and detail is read aloud on a live call: ONE line, at most 12 words, no filler.
 - status is "conflicts_found" if there is at least one conflict, otherwise "clear" with an empty conflicts array.
 - Enhancements (at most 3, always include them, even when status is "clear"): fill Open Windows and genuinely free parts of days that really have free time (check that day's scheduleByDate) with one concrete idea each, at most 12 words, suited to that day's weather, matched to the goal, occasion, favourite restaurants, interests and hotel neighbourhood. Name a real place only when you are confident it exists; otherwise describe the type of experience. Never repeat an item already in the timeline.
-- Calm, precise hospitality English, no filler. Never use the guest's name.`;
+- Calm, precise hospitality English. Never use the guest's name.`;
 // post-filter: drops the two kinds of false alarm the model still produces (an optimal airport transfer, a "fix" that keeps the same time)
 const toMin = (h) => { const m = /^(\d{1,2}):(\d{2})$/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 export const keepConflict = (c, tl, departureTime) => {
@@ -126,7 +130,8 @@ export default async function handler(req, res) {
     };
     const pre = preCheck(tl, t);
     ctx.alreadyFlagged = pre.map((p) => `${p.title}: ${p.detail}`);
-    const out = await askFast(gfetch, auth, [FLASH, LITE], SYSTEM, ctx, SCHEMA, { temperature: 0.3, budget: 0, valid: (o) => o && Array.isArray(o.conflicts) && Array.isArray(o.enhancements) });
+    const out = await askFast(gfetch, auth, [FLASH, LITE], SYSTEM(await buildJarvisSystemPrompt({ destination: t.destination, auth })), ctx, SCHEMA, { temperature: 0.3, budget: 0, valid: (o) => o && Array.isArray(o.conflicts) && Array.isArray(o.enhancements) });
+    if (process.env.JARVIS_DEBUG && Array.isArray(out?._reasoning)) console.log('[jarvis _reasoning]', out._reasoning.slice(0, 20)); // server log only: clean() never copies it to the response
     return res.status(200).json(clean(out, tl, t.departureTime, pre));
   } catch (e) {
     return res.status(e.message === 'rate_limited' ? 502 : 500).json({ error: String(e.message || e), tried: e.tried });
