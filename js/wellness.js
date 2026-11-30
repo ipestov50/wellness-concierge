@@ -101,7 +101,7 @@ export function openWellness(presetClient) {
     </div>
     <div class="wl-right">
       <div class="wl-ready" id="wl-ready" aria-live="polite"></div>
-      <div class="wl-rtabs" role="tablist" aria-label="Cockpit sections"><i class="wl-rind" aria-hidden="true"></i>
+      <div class="wl-rtabs" role="tablist" aria-label="Cockpit sections"><i class="wl-rind wl-tab-indicator" aria-hidden="true"></i>
         <button type="button" role="tab" id="rt-disc" data-rtab="disc" aria-selected="true" aria-controls="rp-disc"><span>Discovery</span></button>
         <button type="button" role="tab" id="rt-map" data-rtab="map" aria-selected="false" aria-controls="rp-map"><span>Interests</span><b class="tnum" id="rt-map-n"></b></button>
         <button type="button" role="tab" id="rt-capt" data-rtab="capt" aria-selected="false" aria-controls="rp-capt"><span>Captured</span><b class="tnum" id="rt-capt-n"></b></button>
@@ -385,7 +385,9 @@ export function openWellness(presetClient) {
       ...STAGES.map((x) => [x.short, done(x.key), `stage:${x.key}`]), ['Curated picks', S.cur.included.size > 0, 'cur']];
     const ok = checks.filter((c) => c[1]).length, p = Math.round((ok / checks.length) * 100), miss = checks.filter((c) => !c[1]);
     el.style.setProperty('--p', p);
-    el.innerHTML = `<div class="wl-ring" aria-hidden="true"><b class="tnum">${p}</b></div><div class="wl-rdy"><span class="wl-rdt">Call readiness · <span class="tnum">${ok}/${checks.length}</span></span>${miss.length ? `<span class="wl-rdm">${miss.slice(0, 4).map((c) => `<button type="button" data-ready="${esc(c[2])}">○ ${esc(c[0])}</button>`).join('')}${miss.length > 4 ? `<small class="tnum">+${miss.length - 4}</small>` : ''}</span>` : '<span class="wl-rdm ok">All set — generate when you are ready ✦</span>'}</div>`;
+    const RC = 109.96, prevOff = el.querySelector('.wl-ring .rv')?.style.strokeDashoffset; // the ring is rebuilt on every repaint: start from the old value and glide to the new one
+    el.innerHTML = `<div class="wl-ring" role="img" aria-label="${p}% ready"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="rt" cx="20" cy="20" r="17.5"/><circle class="rv" cx="20" cy="20" r="17.5" style="stroke-dashoffset:${prevOff || RC}"/></svg></div><div class="wl-rdy"><span class="wl-rdt">Call readiness · <span class="tnum">${ok}/${checks.length}</span></span>${miss.length ? `<span class="wl-rdm">${miss.slice(0, 4).map((c) => `<button type="button" data-ready="${esc(c[2])}">○ ${esc(c[0])}</button>`).join('')}${miss.length > 4 ? `<small class="tnum">+${miss.length - 4}</small>` : ''}</span>` : '<span class="wl-rdm ok">All set — generate when you are ready ✦</span>'}</div>`;
+    { const rv = el.querySelector('.rv'); requestAnimationFrame(() => { if (rv) rv.style.strokeDashoffset = String(RC * (1 - p / 100)); }); }
   };
   // ---------- ✦ Analyze: Jarvis audit of the live trip flow (timing risks, clashes, enhancements) ----------
   const auditBody = () => {
@@ -930,10 +932,12 @@ export function openWellness(presetClient) {
       <div class="wl-mq"><div class="wl-mfh"><b>Search queries</b>${qs.length ? '<button type="button" class="wl-pill" data-imap-copy>Copy all</button>' : ''}</div>${qs.length ? `<ul>${qs.map((x) => `<li>${esc(x.q)}</li>`).join('')}</ul>` : `<p class="wl-empty small">${val('wl_dest') ? 'Tap a few interests above to get ready-made searches.' : 'Add a destination and a few interests to get ready-made searches.'}</p>`}</div>`;
     if (focusKey) [...box.querySelectorAll('[data-imap]')].find((b) => b.dataset.imap === focusKey)?.focus();
   };
+  // sliding indicator: measured from the active tab, so it also follows resizes (CSS falls back to the --i grid maths until measured)
+  const placeInd = () => { const tb = $('.wl-rtabs'), act = $(`#rt-${S.rtab}`); if (!tb || !act || !act.offsetWidth) return; tb.style.setProperty('--ix', `${act.offsetLeft - 4}px`); tb.style.setProperty('--iw', `${act.offsetWidth}px`); };
   const paintTabs = () => {
     const tabs = ['disc', 'map', 'capt', 'cur'];
     tabs.forEach((k) => { const on = S.rtab === k; $(`#rt-${k}`).setAttribute('aria-selected', String(on)); $(`#rp-${k}`).hidden = !on; });
-    const i = tabs.indexOf(S.rtab); $('.wl-rtabs').style.setProperty('--i', i);
+    const i = tabs.indexOf(S.rtab); $('.wl-rtabs').style.setProperty('--i', i); placeInd();
     const nCap = answered().length, nInc = S.cur.included.size;
     paintMap();
     $('#rt-capt-n').textContent = nCap ? `(${nCap})` : ''; $('#rt-cur-n').textContent = nInc ? `(${nInc})` : '';
@@ -1211,6 +1215,7 @@ export function openWellness(presetClient) {
   }
   f.addEventListener('input', saveDraft, true); f.addEventListener('change', saveDraft, true); f.addEventListener('click', saveDraft, true);
   if (S.restored) { datesChanged(); toast('Draft restored · Reset draft to start fresh'); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => placeInd()); const tb = $('.wl-rtabs'); if (tb) ro.observe(tb); m.signal.addEventListener?.('abort', () => ro.disconnect()); }
   paintDossier(); dayOptions(); paintAnchors(); paintDur(); paintParty(); paintFlow(); paintTabs(); runExtract(); setStatus('idle', 'Waiting for the call brief'); paintQs();
   { // dual-beam border: two opposite arcs orbit the pill; hover speeds the orbit up, analysing keeps it fast (zero-jump playbackRate)
     const btn = f.querySelector('#wl-analyze'), bm = btn?.querySelector('.wl-an-bm'), lbl = btn?.querySelector('.wl-an-in');
