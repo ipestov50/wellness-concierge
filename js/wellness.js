@@ -1195,7 +1195,7 @@ export function openWellness(presetClient) {
       if (e.pointerType !== 'mouse') return;
       const trk = e.target.closest?.('.wl-trk'); if (!trk) return;
       const sc = trk.querySelector('.wl-scrub'), lane = trk.querySelector('.wl-tl-lane'); if (!sc || !lane) return;
-      if (e.target.closest('.wl-pop') || e.target.closest('.wl-tb.moving')) { sc.classList.remove('on'); return; }
+      if (e.target.closest('.wl-pop, .wl-gap, .wl-tb')) { cancelAnimationFrame(scrubRaf); sc.classList.remove('on'); return; } // scrubber only on empty track space
       const cx = e.clientX; cancelAnimationFrame(scrubRaf);
       scrubRaf = requestAnimationFrame(() => {
         const r = lane.getBoundingClientRect(), x = Math.max(0, Math.min(r.width, cx - r.left)), m = Math.round((T0 + (x / r.width) * (T1 - T0)) / 5) * 5;
