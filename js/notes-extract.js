@@ -6,6 +6,7 @@ const CYR = /[Ѐ-ӿ]/;
 const HOTELS = /(Ritz[- ]Carlton|Four Seasons|Aman(?:i)?|Mandarin Oriental|Burj Al Arab|Armani|Rosewood|St\.? Regis|Park Hyatt|Waldorf Astoria|Peninsula|Bulgari|Cheval Blanc|Raffles|One&Only|Atlantis|Fairmont|Shangri-La|Jumeirah|Sofitel|Hilton|Marriott|Hyatt|Le Bristol|Plaza Ath[eé]n[eé]e|Hotel de Crillon|Claridge'?s|The Savoy|Dorchester)((?:\s+[A-Z][\w'’&.-]*){0,2})/;
 const ALLERGENS = [[/citrus|цитрус|лимон|апельсин/i, 'Citrus'], [/peanut|арахис/i, 'Peanuts'], [/\bnuts?\b|орех|миндал/i, 'Tree nuts'], [/gluten|глютен|celiac|целиак/i, 'Gluten'], [/lactose|dairy|лактоз|молоч/i, 'Dairy / lactose'], [/shellfish|seafood|морепродукт|креветк|краб/i, 'Shellfish'], [/\beggs?\b|яйц/i, 'Eggs'], [/\bsoy\b|соя|соев/i, 'Soy'], [/sesame|кунжут/i, 'Sesame'], [/\bfish\b|рыб/i, 'Fish']];
 const ALLERGY_CTX = /allerg|аллерг|intoleran|непереносим|can'?t eat|cannot eat|не ест|не переносит|реакци/i;
+const NO_ALLERGY = /(?:\bno\b|\bnone\b|without|нет|без)[^,]{0,12}(?:allerg|аллерг)/i, LIKES = /\b(?:loves?|likes?|enjoys?|adores?)\b|любит|обожает|нравится/i;
 const CARS = /\b(BMW|Mercedes|Maybach|Rolls[- ]?Royce|Bentley|Audi|Tesla|Range Rover|Porsche|Lexus|Cadillac|Escalade|Genesis|Ferrari|Lamborghini)\b((?:\s+[A-Z0-9][\w-]*)?)/;
 const RESTS = /\b(Zuma|Nobu|LPM|Cipriani|Coya|Novikov|Le Cinq|Per Se|Noma|Mr Chow|Beefbar|Carbone|Nammos|Scorpios|Aman)\b/g;
 const hhmm = (h, m, ap) => { let H = +h; const M = m === undefined || m === '' ? 0 : +m; if (ap) { const p = /p/i.test(ap); if (H === 12) H = p ? 12 : 0; else if (p) H += 12; } return H > 23 || M > 59 ? '' : `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`; };
@@ -22,7 +23,10 @@ export function localExtract(text) {
   const oc = [[/birthday|день рождения|b-?day|(?<![а-яё])др(?![а-яё])/i, 'Birthday'], [/anniversary|годовщин|honeymoon|медов/i, 'Anniversary'], [/business trip|business|meetings?|conference|командиров|деловой/i, 'Business + Rest'], [/milestone|wedding|свадьб|graduation|выпускн|юбиле/i, 'Family Milestone']].filter(([r]) => r.test(t)).map((x) => x[1]);
   if (oc.length === 1) out.occasion = oc[0];
   out.arrivalTime = timeAfter(t, 'land(?:s|ing)?|arriv\\w+|прилета[а-яё]+|прил[её]т[а-яё]*'); out.departureTime = timeAfter(t, 'depart\\w*|fl(?:y|ies|ight)\\s+out|вылет[а-яё]*|улета[а-яё]*');
-  const al = new Set(); for (const sent of t.split(/[.;\n!?]+/)) if (ALLERGY_CTX.test(sent) && !/(?:\bno\b|\bnone\b|without|нет|без)[^,]{0,12}(?:allerg|аллерг)|\b(?:loves?|likes?|enjoys?)\b|любит|обожает/i.test(sent)) for (const [r, n] of ALLERGENS) if (r.test(sent)) al.add(n);
+  // предложение режется на части по запятым и «but/но»: «аллергия на орехи, любит японскую кухню» даёт орехи, а «любит цитрусы» — не аллергию
+  const al = new Set(); for (const sent of t.split(/[.;\n!?]+/)) { let on = false; for (const part of sent.split(/,|\band\b|(?<![а-яё])и(?![а-яё])|\bbut\b|\bhowever\b|(?<![а-яё])но(?![а-яё])|(?<![а-яё])а(?![а-яё])/i)) {
+    if (NO_ALLERGY.test(part)) { on = false; continue; } if (LIKES.test(part)) { on = false; continue; } if (/^\s*(?:не|not)(?![а-яёa-z])/i.test(part)) continue; /* «а не на цитрусы» / «not to citrus»: исключение, не аллергия */ if (ALLERGY_CTX.test(part)) on = true;
+    if (on) for (const [r, n] of ALLERGENS) if (r.test(part)) al.add(n); } }
   out.allergies = [...al].slice(0, 6);
   const cm = CARS.exec(t); if (cm) out.vehiclePreference = `${cm[1]}${cm[2] || ''}`.trim();
   const rs = [...new Set([...t.matchAll(RESTS)].map((x) => x[1]))]; if (rs.length) out.benchmarkRestaurants = rs.join(', ');

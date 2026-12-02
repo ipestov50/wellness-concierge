@@ -542,7 +542,7 @@ export function openWellness(presetClient) {
     })[k];
   };
   // ---------- pet: a note like "travelling with a dog" adds one pet-specific question to every stage ----------
-  const petInfo = () => petOf([val('wl_notes'), val('wl_goal')].join(' . ')) || (S.petManual ? { kind: S.petManual, word: S.petManual } : null);
+  const petInfo = () => { const k = `${val('wl_notes')}\u0001${val('wl_goal')}\u0001${S.petManual}`; if (S.petMemo?.k !== k) S.petMemo = { k, v: petOf([val('wl_notes'), val('wl_goal')].join(' . ')) || (S.petManual ? { kind: S.petManual, word: S.petManual } : null) }; return S.petMemo.v; }; // memo: petOf runs the typo fixer over the whole note
   const petQ = (k) => {
     const p = petInfo(); if (!p) return null; const w = p.word, cat = p.kind === 'cat', Cap = w[0].toUpperCase() + w.slice(1);
     return ({
@@ -641,7 +641,7 @@ export function openWellness(presetClient) {
     paintStepper(); paintCur(); paintTabs();
     if (!hasBrief()) { box.innerHTML = `<div class="wl-guide"><p>${esc(T.guideMsg)}</p><ul>${gate().map(([l, ok]) => `<li class="${ok ? 'ok' : 'no'}"><i aria-hidden="true">${ok ? '✓' : '○'}</i>${esc(l)}</li>`).join('')}</ul></div>`; $('#wl-capt').innerHTML = ''; return; }
     box.innerHTML = activeCard();
-    $('#wl-capt').innerHTML = captured();
+    if (S.rtab === 'capt') $('#wl-capt').innerHTML = captured(); // hidden tab: painted when it is opened
   };
   const find = (id) => { for (const x of STAGES) { const en = entries(x.key).find((e) => e.id === id); if (en) return [x, en]; } return [null, null]; };
   const stageCleanup = () => { S.edit = ''; S.customOpen = false; };
@@ -699,7 +699,7 @@ export function openWellness(presetClient) {
   };
   // free-form notes → signal pills (weather, repeat visit, music, dishes); the questions themselves are never touched
   const loadSignals = async () => {
-    const notes = val('wl_notes'); if (notes === S.sigNotes) return; S.sigNotes = notes;
+    const notes = val('wl_notes').replace(/\s+/g, ' ').trim(); if (notes === S.sigNotes) return; S.sigNotes = notes; // spaces and line breaks alone never cost a Gemini call
     if (!notes) { S.signals = null; paintSignals(); return; }
     S.ctrl?.abort(); const ctrl = (S.ctrl = new AbortController());
     try {
@@ -745,6 +745,7 @@ export function openWellness(presetClient) {
     if (applyAuto(ex)) { paintQs(); paintFlow(); saveDraft(); }
     S.af.props = buildProps(ex); paintAF();
   };
+  const aiWait = () => (/[.!?;\n]\s*$/.test(val('wl_notes')) ? 450 : 900); // a finished phrase goes to Gemini at once, unpunctuated dictation waits a little longer
   const schedule = (wait = DEBOUNCE) => { paintQs(); clearTimeout(S.timer); S.timer = setTimeout(loadSignals, wait); }; // core questions re-interpolate locally; notes feed the signal pills
 
   // ---------- ✦ Curated Suggestions (before the Gamma export) ----------
@@ -789,7 +790,7 @@ export function openWellness(presetClient) {
   const paintCur = () => {
     const box = $('#wl-cur'), c = S.cur;
     if (!hasBrief()) { box.innerHTML = ''; return; }
-    paintTabs();
+    paintTabs(); if (S.rtab !== 'cur') return; // hidden tab: painted when it is opened
     const shown = c.items.filter((x) => c.filter === 'all' || groupOf(x.kind) === c.filter), fl = FILTERS.find(([k]) => k === c.filter)?.[1] || 'All';
     const label = c.busy ? 'Jarvis is curating…' : !c.items.length ? '✦ Curate the Full Trip' : c.filter === 'all' ? '↻ Re-curate' : `↻ Re-curate ${fl}`;
     box.innerHTML = `<div class="wl-curh"><b>✦ Curated Suggestions</b><button type="button" class="wl-pill" data-curate ${c.busy ? 'disabled' : ''}>${esc(label)}</button></div>
@@ -949,7 +950,11 @@ export function openWellness(presetClient) {
 
   // ---------- Interests: everything heard on the call, sorted by area; gaps show the next question; one tap fills an area ----------
   const heardText = () => [val('wl_notes'), val('wl_goal'), [...S.tags].join(' '), S.occasion, answered().map((a) => a.answer).join(' . ')].join(' . ');
-  const mapData = () => buildMap({ text: heardText(), allergies: allergies(), goal: val('wl_goal'), on: S.imap.on, off: S.imap.off, pet: petInfo() });
+  const mapData = () => { // one buildMap per actual change, not dozens per keystroke (every chip hint asks for it)
+    const text = heardText(), al = allergies(), goal = val('wl_goal'), pet = petInfo(), k = [text, al.join('|'), goal, [...S.imap.on].join(), [...S.imap.off].join(), pet?.kind || ''].join('\u0001');
+    if (S.mapMemo?.k !== k) S.mapMemo = { k, v: buildMap({ text, allergies: al, goal, on: S.imap.on, off: S.imap.off, pet }) };
+    return S.mapMemo.v;
+  };
   let setAnalyzeUI = () => {}, hidePop = () => {};
   const paintMap = () => {
     const box = f.querySelector('#wl-map'); if (!box) return;
@@ -976,7 +981,7 @@ export function openWellness(presetClient) {
     paintMap();
     $('#rt-capt-n').textContent = nCap ? `(${nCap})` : ''; $('#rt-cur-n').textContent = nInc ? `(${nInc})` : '';
   };
-  const showTab = (k) => { S.rtab = k; paintTabs(); };
+  const showTab = (k) => { S.rtab = k; paintTabs(); if (k === 'capt' || k === 'cur') paintQs(); };
 
   // ---------- 🔗 Live Link: client → trip → portal link → requests ----------
   const confirmedKey = () => (statusOf('confirmed') ? 'confirmed' : (state.statuses.find((s) => /подтвержд|confirm/i.test(s.label))?.key || firstKey()));
@@ -1107,7 +1112,8 @@ export function openWellness(presetClient) {
     if (id === 'wl_notes' || id === 'wl_goal') { clearTimeout(S.afT); S.afT = setTimeout(() => runExtract(), 500); }
     if (id === 'wl_favrest') { S.favRest = e.target.value; return; }
     if (id === 'wl_hotelname') { S.hotelName = e.target.value; paintFlow(); return; }
-    if (id === 'wl_goal' || id === 'wl_dest' || id === 'wl_notes' || id === 'wl_ages') { paintFlow(); trig(id === 'wl_notes' ? 'New spontaneous call notes' : id === 'wl_ages' ? 'Kids ages changed' : id === 'wl_goal' ? 'Goal changed' : 'Destination changed'); schedule(); }
+    if (id === 'wl_notes' || id === 'wl_goal') { trig(id === 'wl_notes' ? 'New spontaneous call notes' : 'Goal changed'); clearTimeout(S.typeT); S.typeT = setTimeout(() => { paintFlow(); schedule(aiWait()); }, 160); return; } // one repaint per pause, not per key
+    if (id === 'wl_dest' || id === 'wl_ages') { paintFlow(); trig(id === 'wl_notes' ? 'New spontaneous call notes' : id === 'wl_ages' ? 'Kids ages changed' : id === 'wl_goal' ? 'Goal changed' : 'Destination changed'); schedule(); }
   });
   f.addEventListener('change', (e) => {
     const id = e.target.id;
@@ -1261,7 +1267,7 @@ export function openWellness(presetClient) {
     btn?.addEventListener('pointerleave', () => { hover = false; btn.classList.remove('hot'); if (!S.an.busy) rateTo(1); });
     m.signal.addEventListener?.('abort', () => { cancelAnimationFrame(raf); anim?.cancel(); S.an.ctrl?.abort(); });
   }
-  m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
+  m.signal.addEventListener?.('abort', () => { clearTimeout(S.timer); clearTimeout(S.typeT); clearTimeout(S.afT); clearTimeout(S.deck.timer); S.ctrl?.abort(); });
 }
 
 // Standalone cockpit (?cockpit=1): the desktop "Wellness Cockpit" app opens this page in a frameless window.

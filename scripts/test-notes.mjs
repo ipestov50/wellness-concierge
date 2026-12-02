@@ -8,4 +8,13 @@ e = localExtract('flight out at 6pm, stroller and 5 bags'); assert.equal(e.depar
 e = localExtract('likes Zuma and Nobu'); assert.equal(e.benchmarkRestaurants, 'Zuma, Nobu');
 assert.deepEqual(cleanExtract({ luggage: 'x', occasion: 'Birthday', arrivalTime: '25:00', allergies: ['Цитрус', 'Nuts'], hotelName: 'Отель' }), { luggage: '', hotelName: '', occasion: 'Birthday', arrivalTime: '', departureTime: '', allergies: ['Nuts'], vehiclePreference: '', benchmarkRestaurants: '' });
 assert.deepEqual(mergeExtract(localExtract('allergic to nuts'), cleanExtract({ allergies: ['Nuts', 'Sesame'] })).allergies, ['Tree nuts', 'Nuts', 'Sesame']);
+// аллергия и «любит» в одном предложении: аллергия не должна теряться, а любимое блюдо не становится аллергией
+e = localExtract('аллергия на орехи, любит японскую кухню'); assert.deepEqual(e.allergies, ['Tree nuts']);
+e = localExtract('Allergic to nuts, loves citrus desserts'); assert.deepEqual(e.allergies, ['Tree nuts']);
+e = localExtract('Loves citrus, but allergic to peanuts'); assert.deepEqual(e.allergies, ['Peanuts']);
+e = localExtract('allergic to citrus, nuts'); assert.deepEqual(e.allergies.sort(), ['Citrus', 'Tree nuts']);
+e = localExtract('allergic to peanuts and loves sushi'); assert.deepEqual(e.allergies, ['Peanuts']);
+e = localExtract('аллергия на орехи и любит цитрусы'); assert.deepEqual(e.allergies, ['Tree nuts']);
+e = localExtract('аллергия на орехи, а не на цитрусы'); assert.deepEqual(e.allergies, ['Tree nuts']);
+e = localExtract('allergic to nuts, not to citrus'); assert.deepEqual(e.allergies, ['Tree nuts']);
 console.log('notes extract ok');
