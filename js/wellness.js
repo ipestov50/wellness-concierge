@@ -12,6 +12,7 @@ import { timeField, bindTimeFields, normTime } from './timefield.js';
 import { statusOf, firstKey } from './statuses.js';
 import { localExtract, cleanExtract, mergeExtract } from './notes-extract.js';
 import { HINTS, localDrafts, mergeDrafts, applyDraft } from './stage-drafts.js';
+import { buildPicture, stillToAsk } from './guest-picture.js';
 
 const DURATIONS = [2, 3, 4, 5, 7];
 const TAGS = ['Deep Rest', 'Slow Living', 'Detox', 'Active Recovery', 'Culinary'];
@@ -27,7 +28,7 @@ const T = {
   title: 'Wellness Itinerary', guest: 'Guest', oneoff: '+ New Guest', oneoffPh: 'Guest name', none: 'Select a guest', dest: 'Destination', destPh: 'City, region or country',
   dates: 'Trip Dates', arr: 'Arrival', dep: 'Departure', guideMsg: 'Enter Destination, Trip Dates & Guest’s Goal to unlock tailored Jarvis questions. Flight times can follow later in the call.', dur: 'Duration', adults: 'Adults', kids: 'Kids', ages: 'Kids’ Ages', agesPh: 'e.g. 4 & 9 y.o.', arrT: 'Arrival Time', depT: 'Departure Time', early: 'Early Check-In Confirmed', earlyNote: 'Standard hotel check-in is 15:00–16:00.',
   bridge: 'Pre-Check-In Bridge Needed (Arrival → 15:00 Check-In)', goal: 'Guest’s Goal & Mood', goalPh: 'In the guest’s own words…', stop: 'Allergies & Contraindications (Stop-List)', stopPh: 'Nuts, shellfish… press Enter to add',
-  anch: 'Fixed Time Anchors', anchPh: 'Deep tissue massage, dinner…', add: '+ Add', anchHint: 'Locked at this exact date and time; the rest of the day is built around them.', notes: 'Spontaneous Call Notes', notesPh: 'What the guest mentions spontaneously during the call…',
+  anch: 'Fixed Time Anchors', anchPh: 'Deep tissue massage, dinner…', add: '+ Add', anchHint: 'Locked at this exact date and time; the rest of the day is built around them.', notes: 'Call Notes — write everything here', notesPh: 'Type what the guest says, in any order and any language. Jarvis sorts it into the stages, fills the fields and shows what is still to ask…',
   intake: 'Call Intake & Guest Notes', flow: 'Live Trip Flow', flowEmpty: 'Add arrival and departure dates to see the day-by-day flow.', qh: 'Discovery Questions', refresh: '↻ Refresh questions',
   empty: 'Jarvis is preparing the next question…', tailoring: 'Jarvis is tailoring follow-ups…', gamma: '✦ Gamma Prompt', mail: '✉ Guest Email', live: '🔗 Live Link',
   copyP: 'Copy Gamma Master Prompt', copied: 'Copied ✓', open: 'Open Gamma ↗', copyM: 'Copy Guest Email', save: 'Save to Notes', captured: '✓ Captured', ans: 'Or type the guest’s answer…', outTitle: 'Gamma prompt & guest email',
@@ -67,7 +68,7 @@ const mergeCsv = (cur, add) => { const have = String(cur || '').toLowerCase(); c
 
 export function openWellness(presetClient) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { an: { busy: false, res: null, err: '', at: '' }, drNo: new Set(), drAI: [], drCur: new Map(), open: new Set(), lastQ: '', petManual: '', imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(), callMode: (() => { try { return localStorage.getItem('wl_call') === '1'; } catch { return false; } })(), xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
+  const S = { an: { busy: false, res: null, err: '', at: '' }, drNo: new Set(), drAI: [], picMin: (() => { try { return localStorage.getItem('wl_picmin') === '1'; } catch { return false; } })(), drCur: new Map(), open: new Set(), lastQ: '', petManual: '', imap: { on: new Set(), off: new Set() }, af: { applied: [], dismissed: new Set(), ai: null, state: 'idle', props: [] }, flowView: (() => { try { return localStorage.getItem('wl_fview') || 'list'; } catch { return 'list'; } })(),  xfer: new Map(), xo: null, xd: null, studio: { open: false, loading: false, tab: 'prompt', edited: false, draft: '' }, occasion: '', hotel: '', hotelName: '', favRest: '', luggage: '', rtab: 'disc', outTab: 'prompt', sigNotes: '', manual: false, steps: Object.fromEntries(STAGES.map((x) => [x.key, { state: 'open', qs: [], q3Locked: false, q3Busy: false }])), active: '', edit: '', customOpen: false, cur: { items: [], busy: false, auto: false, included: new Set(), day: {}, time: {}, tEdited: new Set(), replacing: new Set(), dismissed: [], filter: 'all' }, cal: { open: false, field: 'from', month: '' }, trigger: '', anchors: [], tags: new Set(), dur: null, adults: 1, kids: 0, signals: null, timer: 0, ctrl: null, busy: false, status: 'idle', out: null, outKey: '', ids: { client: null, trip: null, items: new Map() }, liveUrl: '', deck: { id: '', status: '', url: '', pdf: '', err: '', pct: 0, key: '', timer: 0 } };
   const clients = [...state.clients].sort((a, b) => a.name.localeCompare(b.name));
   const opts = `<option value="">${esc(T.none)}</option>${clients.map((c) => `<option value="${esc(c.id)}"${c.id === presetClient ? ' selected' : ''}>${c.vip ? '★ ' : ''}${esc(c.name)}</option>`).join('')}`;
   const c0 = byId('clients', presetClient);
@@ -79,6 +80,7 @@ export function openWellness(presetClient) {
         <div class="wl-guest"><select id="wl_client" name="wl_client">${opts}</select><button type="button" class="wl-pill" id="wl-oneoff" aria-expanded="false">${T.oneoff}</button></div>
         <input type="text" id="wl_guest" name="wl_guest" class="wl-oneoff-in" placeholder="${esc(T.oneoffPh)}" autocomplete="off" hidden>
         <div class="wl-dossier" id="wl-dossier" aria-live="polite"></div></div>
+      <div class="f wl-notes-f"><label for="wl_notes">${T.notes}</label><textarea id="wl_notes" name="wl_notes" rows="6" placeholder="${esc(T.notesPh)}"></textarea><div class="wl-signals" id="wl-signals" aria-live="polite"></div><div class="wl-af" id="wl-af" aria-live="polite"></div></div>
       <div class="f"><label for="wl_dest">${T.dest}</label><input type="text" id="wl_dest" name="wl_dest" placeholder="${esc(T.destPh)}" autocomplete="off"></div>
       <div class="f wl-range-f" id="wl-range-f"><label id="wl-rg-l">${T.dates}</label>
         <div class="wl-rbar" role="group" aria-labelledby="wl-rg-l"><button type="button" class="wl-dp" data-pick="from" aria-expanded="false" aria-controls="wl-cal"><span>${T.arr}:</span> <b id="wl-dp-from">Select date</b></button><span class="wl-arrow" aria-hidden="true">→</span><button type="button" class="wl-dp" data-pick="to" aria-expanded="false" aria-controls="wl-cal"><span>${T.dep}:</span> <b id="wl-dp-to">Select date</b></button></div>
@@ -98,7 +100,6 @@ export function openWellness(presetClient) {
         <div class="wl-arow1"><select id="wl_a_day" name="wl_a_day" aria-label="Date"></select>${timeField('wl_a_time', '', { chips: false })}</div>
         <div class="wl-arow2"><input type="text" id="wl_a_act" name="wl_a_act" placeholder="${esc(T.anchPh)}" autocomplete="off" maxlength="120" enterkeyhint="done"><button type="button" class="wl-addp" id="wl-a-add">${T.add}</button></div>
         <small class="wl-ahint">${T.anchHint}</small></div>
-      <div class="f"><label for="wl_notes">${T.notes}</label><textarea id="wl_notes" name="wl_notes" rows="4" placeholder="${esc(T.notesPh)}"></textarea><div class="wl-signals" id="wl-signals" aria-live="polite"></div><div class="wl-af" id="wl-af" aria-live="polite"></div></div>
     </div>
     <div class="wl-right">
       <div class="wl-ready" id="wl-ready" aria-live="polite"></div>
@@ -108,6 +109,7 @@ export function openWellness(presetClient) {
         <button type="button" role="tab" id="rt-capt" data-rtab="capt" aria-selected="false" aria-controls="rp-capt"><span>Captured</span><b class="tnum" id="rt-capt-n"></b></button>
         <button type="button" role="tab" id="rt-cur" data-rtab="cur" aria-selected="false" aria-controls="rp-cur"><span>Curate &amp; Export</span><b class="tnum" id="rt-cur-n"></b></button></div>
       <div class="wl-rpane" id="rp-disc" role="tabpanel" aria-labelledby="rt-disc">
+        <section class="wl-pic" id="wl-pic" aria-label="Guest picture from the call notes"></section>
         <details class="wl-flowd" id="wl-flowd"><summary><span>${T.flow}</span><span class="wl-range tnum" id="wl-range"></span></summary><div class="wl-fa"><button type="button" class="wl-an" id="wl-analyze" aria-describedby="wl-audit"><span class="wl-an-bm" aria-hidden="true"></span><span class="wl-an-in">✦ Analyze</span></button><span class="wl-fa-h">Jarvis checks timing, clashes and gaps</span></div><div class="wl-audit" id="wl-audit" aria-live="polite"></div><div id="wl-flow"></div></details>
         <div class="wl-qh"><h3>${T.qh}</h3><span class="wl-sync" id="wl-sync" role="status" aria-live="polite"><i aria-hidden="true"></i><span></span></span></div>
         <div class="wl-stepper" id="wl-stepper" role="group" aria-label="Discovery stages"></div>
@@ -123,7 +125,6 @@ export function openWellness(presetClient) {
   </div></div>`;
   const m = openModal({ title: T.title, saveLabel: 'Close', body, cls: 'tp cl wl', onSave: async () => {} });
   const f = m.form;
-  { const hd = f.querySelector('.dlg-head'), b = document.createElement('button'); b.type = 'button'; b.className = 'wl-callbtn'; b.id = 'wl-callbtn'; b.textContent = '◐ Call mode'; b.setAttribute('aria-pressed', String(S.callMode)); hd?.insertBefore(b, hd.querySelector('#x')); f.classList.toggle('wl-call', S.callMode); }
   f.querySelector('.foot').hidden = true;
   f.querySelector('#x')?.setAttribute('aria-label', 'Close');
   bindChips(f); bindTimeFields(f);
@@ -571,7 +572,7 @@ export function openWellness(presetClient) {
   const paintStepper = () => {
     $('#wl-stepper').innerHTML = hasBrief() ? STAGES.map((x, i) => {
       const st = S.steps[x.key], cls = st.state === 'done' ? (x.key === S.active ? 'done on' : 'done') : st.state === 'skipped' ? 'skip' : x.key === S.active ? 'on' : '';
-      return `<button type="button" class="wl-st ${cls}" data-stage="${x.key}"${x.key === S.active ? ' aria-current="step"' : ''}><i aria-hidden="true">${st.state === 'done' ? '✓' : i + 1}</i><span>${x.short}</span></button>`;
+      return `<button type="button" class="wl-st ${cls}" data-stage="${x.key}"${x.key === S.active ? ' aria-current="step"' : ''}><i aria-hidden="true">${st.state === 'done' ? '✓' : i + 1}</i><span>${x.short}</span>${st.state !== 'done' && S.drAll?.[x.key]?.size ? `<b class="wl-stn tnum" aria-label="${S.drAll[x.key].size} heard in notes">${S.drAll[x.key].size}</b>` : ''}</button>`;
     }).join('') : '';
   };
   const selOf = (en) => (en.sel && en.sel.length ? en.sel : String(en.answer || '').split(' · ').map((x) => x.trim()).filter((x) => (en.chips || []).includes(x)));
@@ -602,10 +603,10 @@ export function openWellness(presetClient) {
   const undoQs = (sn) => { sn.forEach(({ en, v }) => Object.assign(en, v)); paintQs(); paintFlow(); saveDraft(); };
   const useDraft = (id, quiet, dd) => {
     const [x, en] = find(id); if (!en) return null; const d = dd || draftsOf(x.key).get(id); if (!d) return null;
-    const sel = selOf(en), note = noteOf(en); en.sel = applyDraft(sel, d.chips, EXCLUSIVE); en.note = note; compose(en);
+    const sel = selOf(en), note = noteOf(en); en.sel = applyDraft(sel, d.chips, EXCLUSIVE); en.note = d.note && !note.toLowerCase().includes(d.note.toLowerCase()) ? [note, d.note].filter(Boolean).join(' · ').slice(0, 200) : note; compose(en);
     if (!quiet) afterAnswer(x, en); return en;
   };
-  const drafRow = (en, d) => `<div class="wl-drf"><span class="wl-drq">✦ ${d.src === 'ai' ? 'Jarvis heard' : 'From notes'}${d.quote ? `: <q>${esc(d.quote)}</q>` : ''} <span class="wl-drc">→ ${esc(d.chips.join(' · '))}</span></span><button type="button" class="wl-drok" data-drf-ok="${esc(en.id)}" aria-label="Use: ${esc(d.chips.join(', '))}">✓ Use</button><button type="button" class="wl-drno" data-drf-no="${esc(en.id)}" aria-label="Dismiss the suggestion from notes">×</button></div>`;
+  const drafRow = (en, d) => `<div class="wl-drf"><span class="wl-drq">✦ ${d.src === 'ai' ? 'Jarvis heard' : 'From notes'}${d.quote ? `: <q>${esc(d.quote)}</q>` : ''} <span class="wl-drc">→ ${esc([...d.chips, d.note && `“${d.note}”`].filter(Boolean).join(' · '))}</span></span><button type="button" class="wl-drok" data-drf-ok="${esc(en.id)}" aria-label="Use: ${esc([...d.chips, d.note].filter(Boolean).join(', '))}">✓ Use</button><button type="button" class="wl-drno" data-drf-no="${esc(en.id)}" aria-label="Dismiss the suggestion from notes">×</button></div>`;
   const subq = (en, k) => { const sel = selOf(en), rec = en.id === 'bridge-c1' ? lugVehicles() : [], dr = !en.done && S.drCur.get(en.id), isHint = (c) => !en.done && !sel.includes(c) && (hintFor(c) || !!dr?.chips.includes(c));
     // answered questions fold to one line (the one being answered right now stays open for multi-select); tap to reopen
     if (en.done && en.id !== S.lastQ && !S.open.has(en.id)) return `<div class="wl-sq done mini" data-id="${esc(en.id)}"><button type="button" class="wl-sqm" data-sq-open="${esc(en.id)}" aria-expanded="false" aria-label="Edit: ${esc(en.text)}"><span class="wl-sqn" aria-hidden="true">✓</span><span class="wl-sqt">${esc(en.text)}</span><span class="wl-sqa">${esc(en.answer)}</span></button></div>`;
@@ -633,7 +634,7 @@ export function openWellness(presetClient) {
     const x = stageOf(S.active);
     if (!x) return `<div class="wl-doneall"><b>All stages covered ✓</b><span>Everything is captured below. Review Curated Suggestions, then build the Gamma prompt or the Live Link.</span></div>`;
     const list = std(x.key).filter((en) => en.tier < 3), idx = STAGES.indexOf(x) + 1, n = std(x.key).filter((en) => en.done).length, petL = std(x.key).filter((en) => en.pet);
-    S.drCur = draftsOf(x.key); const nd = localOf(x.key).size; // bulk confirm counts only literal note matches, never Jarvis guesses
+    S.drCur = S.drAll?.[x.key] || draftsOf(x.key); const nd = localOf(x.key).size; // bulk confirm counts only literal note matches, never Jarvis guesses
     const body = gapNote(x.key) + list.map((en) => subq(en, x.key)).join('') + q3Slot(x.key) + petL.map((en) => subq(en, x.key)).join('');
     const last = idx === STAGES.length;
     return `<article class="wl-act" data-stage="${x.key}"><div class="wl-ah"><span class="wq-sh">${idx} · ${esc(x.label.toUpperCase())}</span>${nd ? `<button type="button" class="wl-drall" data-drf-stage="${esc(x.key)}">✓ Confirm ${nd} from notes</button>` : ''}<span class="wl-prog tnum">${n} of ${3 + petL.length}</span></div>${body}
@@ -648,8 +649,33 @@ export function openWellness(presetClient) {
     return `<div class="wl-ch2"><b>Captured Brief</b><span class="tnum">${total}</span></div>${groups.map(([x, l]) => `<div class="wl-cg2"><span class="wq-sh">${esc(x.label.toUpperCase())}</span>${l.map((en) => `<div class="wl-ci" data-id="${esc(en.id)}"><div class="wl-cq">${esc(en.text)}${en.custom ? ' · own question' : ''}</div>
       ${S.edit === en.id ? `<div class="wq-row"><input type="text" class="wq-input" data-id="${esc(en.id)}" data-edit-in value="${esc(en.answer)}" autocomplete="off" aria-label="Edit answer"><button type="button" class="wq-save" data-sv="${esc(en.id)}">Save</button></div>` : `<div class="wl-ca"><span>${esc(en.answer)}</span><button type="button" class="wl-edit" data-edit="${esc(en.id)}">Edit</button></div>`}</div>`).join('')}</div>`).join('')}`;
   };
+  // ---------- live guest picture: the call notes are the main input; every stage shows what is confirmed, heard and still open ----------
+  const cut = (t, n) => { const x = String(t || ''); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
+  const picRows = () => buildPicture(STAGES.map((x) => ({ key: x.key, label: x.short, qs: std(x.key).filter((en) => !en.custom) })), new Map(STAGES.flatMap((x) => [...(S.drAll?.[x.key] || draftsOf(x.key))])), { biz: biz() });
+  const paintPic = () => {
+    const box = f.querySelector('#wl-pic'); if (!box) return;
+    const notes = val('wl_notes').trim(), rows = picRows(), any = rows.some((r) => r.done.length || r.drafts.length);
+    if (!notes && !any) { box.innerHTML = '<p class="wl-pic0">✦ Start typing the call notes on the left. The guest picture builds itself here, stage by stage.</p>'; return; }
+    const nLoc = STAGES.reduce((n, x) => n + localOf(x.key).size, 0), ask = stillToAsk(rows);
+    const pill = (cls, text, title) => `<span class="wl-pp ${cls}"${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</span>`;
+    const nOk = rows.reduce((n, r) => n + r.done.length, 0), nDr = rows.reduce((n, r) => n + r.drafts.length, 0);
+    const head = `<div class="wl-pich"><b>Guest picture</b><span>live from your notes</span>${nLoc ? `<button type="button" class="wl-drall" data-pic-all>✓ Confirm ${nLoc} from notes</button>` : ''}<button type="button" class="wl-picx" data-pic-min aria-expanded="${!S.picMin}">${S.picMin ? 'Show' : 'Hide'}</button></div>`;
+    if (S.picMin) { box.innerHTML = `${head}<p class="wl-pica">✓ ${nOk} · ✦ ${nDr}${ask.length ? ` · <b>Still:</b> ${ask.map((a) => esc(a.label)).join(', ')}` : ' · all core questions covered'}</p>`; return; } // one line keeps the stage questions above the fold
+    box.innerHTML = `${head}
+      <ul class="wl-picl">${rows.map((r) => `<li><button type="button" class="wl-picr" data-pic-stage="${esc(r.key)}" title="Open the ${esc(r.label)} stage"><span class="wl-pick">${esc(r.label)}</span><span class="wl-picv">${
+        r.done.map((d) => pill('ok', `✓ ${cut(d.answer, 34)}`, d.answer)).join('') +
+        r.drafts.map((d) => pill(d.src === 'ai' ? 'dr ai' : 'dr', `✦ ${cut([...d.chips, d.note].filter(Boolean).join(' · '), 38)}`, d.quote ? `From notes: “${d.quote}”` : '')).join('') +
+        r.gaps.map((g) => pill('gap', `○ ${g.label}`)).join('') || pill('gap', '○ not heard yet')}</span></button></li>`).join('')}</ul>
+      ${ask.length ? `<p class="wl-pica"><b>Still to ask:</b> ${ask.map((a) => esc(a.label)).join(' · ')}</p>` : '<p class="wl-pica ok">✓ Every core question is covered. Confirm the drafts and move on.</p>'}`;
+  };
+  const confirmAllNotes = () => {
+    const per = STAGES.map((x) => [x.key, localOf(x.key)]).filter(([, l]) => l.size), sn = snapQs(per.flatMap(([, l]) => [...l.keys()]));
+    let n = 0; for (const [, l] of per) for (const [id, d] of l) if (useDraft(id, true, d)) n++;
+    paintQs(); paintFlow(); for (const [k] of per) if (!q3Of(k) && coreDone(k)) fetchQ3(k);
+    toast(`${n} answer${n === 1 ? '' : 's'} confirmed from notes`, '', { label: 'Undo', fn: () => undoQs(sn) }); saveDraft();
+  };
   const paintQs = () => {
-    ensureActive();
+    ensureActive(); S.drAll = Object.fromEntries(STAGES.map((x) => [x.key, draftsOf(x.key)])); paintPic();
     const box = $('#wl-qs');
     paintStepper(); paintCur(); paintTabs();
     if (!hasBrief()) { box.innerHTML = `<div class="wl-guide"><p>${esc(T.guideMsg)}</p><ul>${gate().map(([l, ok]) => `<li class="${ok ? 'ok' : 'no'}"><i aria-hidden="true">${ok ? '✓' : '○'}</i>${esc(l)}</li>`).join('')}</ul></div>`; $('#wl-capt').innerHTML = ''; return; }
@@ -716,7 +742,7 @@ export function openWellness(presetClient) {
     if (!notes) { S.signals = null; S.drAI = []; paintSignals(); paintQs(); return; }
     S.ctrl?.abort(); const ctrl = (S.ctrl = new AbortController());
     try {
-      const r = await api('discovery-questions', { kind: 'discovery', signalsOnly: true, currentNotes: val('wl_notes'), questions: hasBrief() ? STAGES.flatMap((x) => draftQs(x.key).filter((q) => !q.done).map((q) => ({ id: q.id, text: find(q.id)[1]?.text || '', chips: q.chips }))).slice(0, 15) : [] }, { signal: ctrl.signal });
+      const r = await api('discovery-questions', { kind: 'discovery', signalsOnly: true, currentNotes: val('wl_notes'), questions: STAGES.flatMap((x) => draftQs(x.key).filter((q) => !q.done).map((q) => ({ id: q.id, text: find(q.id)[1]?.text || '', chips: q.chips }))).slice(0, 15) }, { signal: ctrl.signal });
       if (ctrl === S.ctrl && Array.isArray(r.stageDrafts)) { S.drAI = r.stageDrafts; paintQs(); } // Gemini drafts join the local ones in the Stage card
       if (ctrl === S.ctrl && r.signals) { S.signals = r.signals; paintSignals(); }
       if (ctrl === S.ctrl && r.extract) { S.af.state = 'ok'; runExtract(cleanExtract(r.extract)); }
@@ -1089,7 +1115,6 @@ export function openWellness(presetClient) {
     const aok = t.closest('[data-af-ok]'); if (aok) { S.af.props[+aok.dataset.afOk]?.ok(); runExtract(); saveDraft(); return; }
     const ano = t.closest('[data-af-no]'); if (ano) { const p = S.af.props[+ano.dataset.afNo]; if (p) { S.af.dismissed.add(p.key); runExtract(); saveDraft(); } return; }
     if (t.closest('[data-af-all]')) { S.af.props.filter((p) => !p.risk).forEach((p) => p.ok()); runExtract(); saveDraft(); return; }
-    const cb = t.closest('#wl-callbtn'); if (cb) { S.callMode = !S.callMode; f.classList.toggle('wl-call', S.callMode); cb.setAttribute('aria-pressed', String(S.callMode)); try { localStorage.setItem('wl_call', S.callMode ? '1' : '0'); } catch { /* ignore */ } return; }
     const fv = t.closest('[data-fview]'); if (fv) { S.flowView = fv.dataset.fview; try { localStorage.setItem('wl_fview', S.flowView); } catch { /* ignore */ } return paintFlow(); }
     const rd = t.closest('[data-ready]'); if (rd) {
       const k = rd.dataset.ready, goto = (stage) => { S.rtab = 'disc'; paintTabs(); f.querySelector(`.wl-st[data-stage="${stage}"]`)?.click(); f.querySelector('#rp-disc')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
@@ -1104,8 +1129,11 @@ export function openWellness(presetClient) {
     if (t.closest('[data-xs]')) { S.xfer.set(S.xo, { ...S.xd }); S.xo = null; return paintFlow(); }
     const xc = t.closest('.wl-xc'); if (xc && S.xd) { const d = xc.dataset; if (d.xd) S.xd.drive = +d.xd; if (d.xb) S.xd.buf = +d.xb; if (d.xv) S.xd.veh = d.xv; if (d.xm) S.xd.mode = d.xm; return paintFlow(); }
     const sqo = t.closest('[data-sq-open]'); if (sqo) { S.open.add(sqo.dataset.sqOpen); S.lastQ = sqo.dataset.sqOpen; paintQs(); f.querySelector(`.wl-sq[data-id="${CSS.escape(sqo.dataset.sqOpen)}"] .wq-c`)?.focus(); return; }
+    if (t.closest('[data-pic-all]')) return confirmAllNotes();
+    if (t.closest('[data-pic-min]')) { S.picMin = !S.picMin; try { localStorage.setItem('wl_picmin', S.picMin ? '1' : '0'); } catch { /* ignore */ } return paintPic(); }
+    const pst = t.closest('[data-pic-stage]'); if (pst) { const b = f.querySelector(`.wl-st[data-stage="${CSS.escape(pst.dataset.picStage)}"]`); if (b) { b.click(); f.querySelector('#wl-qs')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); } else toast('Add destination, dates and the goal to open the stages'); return; }
     const dok = t.closest('[data-drf-ok]'); if (dok) { const sn = snapQs([dok.dataset.drfOk]); if (useDraft(dok.dataset.drfOk)) toast('Answer filled from notes', '', { label: 'Undo', fn: () => undoQs(sn) }); return saveDraft(); }
-    const dno = t.closest('[data-drf-no]'); if (dno) { const id = dno.dataset.drfNo; (S.drCur.get(id)?.chips || []).forEach((c) => S.drNo.add(`${id}|${c}`)); paintQs(); return saveDraft(); }
+    const dno = t.closest('[data-drf-no]'); if (dno) { const id = dno.dataset.drfNo; { const d = S.drCur.get(id) || draftsOf(find(id)[0]?.key).get(id); (d?.chips || []).forEach((c) => S.drNo.add(`${id}|${c}`)); if (d?.note) S.drNo.add(`${id}|note:${d.note}`); } paintQs(); return saveDraft(); }
     const dall = t.closest('[data-drf-stage]'); if (dall) { const k = dall.dataset.drfStage; const loc = localOf(k), sn = snapQs([...loc.keys()]); for (const [id, d] of loc) useDraft(id, true, d); paintQs(); paintFlow(); if (!q3Of(k) && coreDone(k)) fetchQ3(k); toast(`${loc.size} answer${loc.size === 1 ? '' : 's'} confirmed from notes`, '', { label: 'Undo', fn: () => undoQs(sn) }); return saveDraft(); }
     const ans = t.closest('[data-ans]'); if (ans) return toggleChip(ans.dataset.id, ans.dataset.ans);
     const lug = t.closest('[data-lug]'); if (lug) { S.luggage = S.luggage === lug.dataset.lug ? '' : lug.dataset.lug; paintQs(); paintFlow(); return; }
