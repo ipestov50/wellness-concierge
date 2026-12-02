@@ -31,6 +31,11 @@ const Q_SCHEMA = {
   required: ['_reasoning', 'text', 'chips', 'contextTag'],
 };
 const EXTRACT = { type: 'OBJECT', description: 'Facts the notes literally state, in English. Omit every field that is not stated', properties: {
+  destination: { type: 'STRING', description: 'The city or place the guest travels TO, in English (e.g. Dubai, Lake Como). Not where the guest lives. Empty if none' },
+  arrivalDate: { type: 'STRING', description: 'First day of the trip, YYYY-MM-DD; use today for the year (a past day this year means next year). Empty if none' },
+  departureDate: { type: 'STRING', description: 'Last day of the trip, YYYY-MM-DD, not before arrivalDate. Empty if none' },
+  adults: { type: 'INTEGER', description: 'Number of adults travelling, only if stated (a couple = 2). 0 if not stated' },
+  kids: { type: 'INTEGER', description: 'Number of children travelling, only if stated. 0 if not stated' },
   luggage: { type: 'STRING', enum: LUGGAGE, description: 'Only when the notes state it. Omit otherwise' },
   hotelName: { type: 'STRING', description: 'Hotel the guest stays at, in English, empty if none' },
   occasion: { type: 'STRING', enum: OCCASIONS, description: 'Only when the notes state it. Omit otherwise' },
@@ -65,7 +70,7 @@ export default async function handler(req, res) {
     if (b.signalsOnly) {
       if (!t.notes) return res.status(200).json({ questions: [], signals: null });
       const qs = cleanQs(b.questions);
-      const ask = (schema) => askFast(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.' + (qs.length ? ' ALSO fill stageDrafts: for each question whose answer the notes literally state, copy 1-3 of its chips exactly and quote the phrase. Never infer; skip questions the notes do not answer.' : ''), qs.length ? { notes: t.notes, questions: qs } : { notes: t.notes }, schema, { temperature: 0.1, budget: 0, valid: (o) => o && typeof o.signals === 'object' });
+      const ask = (schema) => askFast(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: destination, arrivalDate, departureDate, adults, kids, luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.' + (qs.length ? ' ALSO fill stageDrafts: for each question whose answer the notes literally state, copy 1-3 of its chips exactly and quote the phrase. Never infer; skip questions the notes do not answer.' : ''), qs.length ? { notes: t.notes, today: new Date().toISOString().slice(0, 10), questions: qs } : { notes: t.notes, today: new Date().toISOString().slice(0, 10) }, schema, { temperature: 0.1, budget: 0, valid: (o) => o && typeof o.signals === 'object' });
       let out; try { out = await ask(qs.length ? SIG_DRAFTS : SIG_SCHEMA); } catch (e) { if (e.message === 'rate_limited') throw e; out = await ask(SIG_ONLY); } // never lose the signals because of the extra extraction
       return res.status(200).json({ questions: [], signals: cleanSignals(out.signals), extract: cleanExtract(out.extract), stageDrafts: cleanDrafts(out.stageDrafts, qs) });
     }

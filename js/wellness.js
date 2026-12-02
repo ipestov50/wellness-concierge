@@ -729,13 +729,26 @@ export function openWellness(presetClient) {
   const syncOcc = () => f.querySelectorAll('[data-occ]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.occ === S.occasion)));
   const addAllergy = (a) => { const inp = f.querySelector('#f-wl_allergies-in'); if (!inp) return; inp.value = a; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
   const applyAuto = (ex) => { // safe facts go in at once, only into empty fields, each one with an undo
-    let changed = false; const put = (key, label, undo) => { if (S.af.dismissed.has(key) || S.af.applied.some((a) => a.key === key)) return false; S.af.applied.push({ key, label, undo }); changed = true; return true; };
-    if (ex.luggage && !S.luggage && !S.af.dismissed.has(afKey('lug', ex.luggage))) { S.luggage = ex.luggage; put(afKey('lug', ex.luggage), `Luggage · ${ex.luggage}`, () => { S.luggage = ''; }); }
-    if (ex.hotelName && !S.hotel && !S.hotelName && !S.af.dismissed.has(afKey('hotel', ex.hotelName))) { S.hotel = 'booked'; S.hotelName = ex.hotelName; put(afKey('hotel', ex.hotelName), `Hotel · ${ex.hotelName}`, () => { S.hotel = ''; S.hotelName = ''; }); }
-    if (ex.occasion && !S.occasion && !S.af.dismissed.has(afKey('occ', ex.occasion))) { S.occasion = ex.occasion; syncOcc(); put(afKey('occ', ex.occasion), `Occasion · ${ex.occasion}`, () => { S.occasion = ''; syncOcc(); }); }
-    if (ex.arrivalTime && !arrT() && !S.af.dismissed.has(afKey('arr', ex.arrivalTime))) { setVisTime('wl_arr_time', ex.arrivalTime); put(afKey('arr', ex.arrivalTime), `Lands · ${ex.arrivalTime}`, () => setVisTime('wl_arr_time', '')); }
-    if (ex.departureTime && !depT() && !S.af.dismissed.has(afKey('dep', ex.departureTime))) { setVisTime('wl_dep_time', ex.departureTime); put(afKey('dep', ex.departureTime), `Departs · ${ex.departureTime}`, () => setVisTime('wl_dep_time', '')); }
-    if (ex.benchmarkRestaurants && !S.favRest && !S.af.dismissed.has(afKey('fav', ex.benchmarkRestaurants))) { S.favRest = ex.benchmarkRestaurants; put(afKey('fav', ex.benchmarkRestaurants), `Benchmark · ${ex.benchmarkRestaurants}`, () => { S.favRest = ''; }); }
+    let changed = false; const fresh = (k) => !S.af.dismissed.has(k) && !S.af.applied.some((a) => a.key === k); // each fact goes in once: a field the concierge cleared stays clear
+    const put = (key, label, undo) => { if (S.af.dismissed.has(key) || S.af.applied.some((a) => a.key === key)) return false; S.af.applied.push({ key, label, undo }); changed = true; return true; };
+    // city, trip dates and party straight from the notes (only into empty fields; the same sync runs as if typed by hand)
+    const dl = (d) => `${shortDate(d)}${d.slice(0, 4) === String(new Date().getFullYear()) ? '' : ` ${d.slice(0, 4)}`}`; // the year shows when it is not this year
+    const setDest = (v) => { f.elements.wl_dest.value = v; f.elements.wl_dest.dispatchEvent(new Event('input', { bubbles: true })); };
+    if (ex.destination && !val('wl_dest') && fresh(afKey('dest', ex.destination))) { setDest(ex.destination); put(afKey('dest', ex.destination), `Destination · ${ex.destination}`, () => { if (val('wl_dest') === ex.destination) setDest(''); }); } // undo never clears what the concierge retyped
+    if (ex.arrivalDate && !arrival() && !departure() && fresh(afKey('dates', ex.arrivalDate))) {
+      const to = ex.departureDate && ex.departureDate >= ex.arrivalDate ? ex.departureDate : ''; setRange(ex.arrivalDate, to);
+      put(afKey('dates', ex.arrivalDate), `Dates · ${dl(ex.arrivalDate)}${to ? ` → ${dl(to)}` : ''}`, () => { if (arrival() === ex.arrivalDate) setRange('', ''); });
+    } else if (ex.departureDate && arrival() && !departure() && ex.departureDate >= arrival() && fresh(afKey('depd', ex.departureDate))) {
+      setRange(arrival(), ex.departureDate); put(afKey('depd', ex.departureDate), `Until · ${dl(ex.departureDate)}`, () => { if (departure() === ex.departureDate) setRange(arrival(), ''); });
+    }
+    const pk = afKey('party', `${ex.adults}|${ex.kids}`);
+    if ((ex.adults > 1 || ex.kids) && S.adults === 1 && S.kids === 0 && fresh(pk)) { S.adults = Math.max(1, ex.adults || 1); S.kids = ex.kids || 0; paintParty(); put(pk, `Party · ${partyText()}`, () => { S.adults = 1; S.kids = 0; paintParty(); }); }
+    if (ex.luggage && !S.luggage && fresh(afKey('lug', ex.luggage))) { S.luggage = ex.luggage; put(afKey('lug', ex.luggage), `Luggage · ${ex.luggage}`, () => { S.luggage = ''; }); }
+    if (ex.hotelName && !S.hotel && !S.hotelName && fresh(afKey('hotel', ex.hotelName))) { S.hotel = 'booked'; S.hotelName = ex.hotelName; put(afKey('hotel', ex.hotelName), `Hotel · ${ex.hotelName}`, () => { S.hotel = ''; S.hotelName = ''; }); }
+    if (ex.occasion && !S.occasion && fresh(afKey('occ', ex.occasion))) { S.occasion = ex.occasion; syncOcc(); put(afKey('occ', ex.occasion), `Occasion · ${ex.occasion}`, () => { S.occasion = ''; syncOcc(); }); }
+    if (ex.arrivalTime && !arrT() && fresh(afKey('arr', ex.arrivalTime))) { setVisTime('wl_arr_time', ex.arrivalTime); put(afKey('arr', ex.arrivalTime), `Lands · ${ex.arrivalTime}`, () => setVisTime('wl_arr_time', '')); }
+    if (ex.departureTime && !depT() && fresh(afKey('dep', ex.departureTime))) { setVisTime('wl_dep_time', ex.departureTime); put(afKey('dep', ex.departureTime), `Departs · ${ex.departureTime}`, () => setVisTime('wl_dep_time', '')); }
+    if (ex.benchmarkRestaurants && !S.favRest && fresh(afKey('fav', ex.benchmarkRestaurants))) { S.favRest = ex.benchmarkRestaurants; put(afKey('fav', ex.benchmarkRestaurants), `Benchmark · ${ex.benchmarkRestaurants}`, () => { S.favRest = ''; }); }
     return changed;
   };
   const buildProps = (ex) => { // anything that needs a judgement call waits for one tap
@@ -1126,7 +1139,7 @@ export function openWellness(presetClient) {
   });
   f.addEventListener('input', (e) => {
     const id = e.target.id;
-    if (id === 'wl_notes' || id === 'wl_goal') { clearTimeout(S.afT); S.afT = setTimeout(() => runExtract(), 500); }
+    if (id === 'wl_notes' || id === 'wl_goal') { clearTimeout(S.afT); S.afT = setTimeout(() => runExtract(), 250); }
     if (id === 'wl_favrest') { S.favRest = e.target.value; return; }
     if (id === 'wl_hotelname') { S.hotelName = e.target.value; paintFlow(); return; }
     if (id === 'wl_notes' || id === 'wl_goal') { trig(id === 'wl_notes' ? 'New spontaneous call notes' : 'Goal changed'); clearTimeout(S.typeT); S.typeT = setTimeout(() => { paintFlow(); schedule(aiWait()); }, 160); return; } // one repaint per pause, not per key

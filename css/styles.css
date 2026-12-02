@@ -4289,7 +4289,7 @@ textarea.autogrow { resize: none; min-height: 64px; overflow-y: auto; box-sizing
 .wl-afa button:active, .wl-afp button:active { transform: scale(.9); }
 .wl-afall { justify-self: start; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: #1F5E54; color: #fff; font: 600 12.5px/1 var(--f-body); cursor: pointer; }
 .wl-afs { font-size: 12px; color: #8A6A32; }
-@media (max-width: 767px) { .wl-afa button, .wl-afp button { min-width: 36px; min-height: 36px; } .wl-afa, .wl-afp { min-height: 40px; } }
+@media (max-width: 767px) { .wl-afa button, .wl-afp button { min-width: 44px; min-height: 44px; } .wl-afa, .wl-afp { min-height: 44px; } }
 
 /* Standalone cockpit (?cockpit=1): только кокпит на весь экран, без доски и кнопки закрытия */
 body.is-standalone-cockpit .top, body.is-standalone-cockpit #app, body.is-standalone-cockpit .fab, body.is-standalone-cockpit #offbar { display: none !important; }

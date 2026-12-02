@@ -1,5 +1,6 @@
 // Разбор свободных заметок звонка без ИИ: багаж, отель, повод, время, аллергии, машина, любимые рестораны.
 // Работает всегда (бесплатно, мгновенно) и подстраховывает Gemini, когда лимит исчерпан. Чистые функции, без DOM.
+import { tripFacts } from './notes-trip.js';
 export const LUGGAGE = ['Carry-on only', '2–3 large suitcases', '4+ bags / stroller or gear'];
 export const OCCASIONS = ['Birthday', 'Anniversary', 'Business + Rest', 'Family Milestone'];
 const CYR = /[Ѐ-ӿ]/;
@@ -10,10 +11,19 @@ const NO_ALLERGY = /(?:\bno\b|\bnone\b|without|нет|без)[^,]{0,12}(?:allerg
 const CARS = /\b(BMW|Mercedes|Maybach|Rolls[- ]?Royce|Bentley|Audi|Tesla|Range Rover|Porsche|Lexus|Cadillac|Escalade|Genesis|Ferrari|Lamborghini)\b((?:\s+[A-Z0-9][\w-]*)?)/;
 const RESTS = /\b(Zuma|Nobu|LPM|Cipriani|Coya|Novikov|Le Cinq|Per Se|Noma|Mr Chow|Beefbar|Carbone|Nammos|Scorpios|Aman)\b/g;
 const hhmm = (h, m, ap) => { let H = +h; const M = m === undefined || m === '' ? 0 : +m; if (ap) { const p = /p/i.test(ap); if (H === 12) H = p ? 12 : 0; else if (p) H += 12; } return H > 23 || M > 59 ? '' : `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`; };
-const timeAfter = (txt, kw) => { const m = new RegExp(`(?:${kw})[^\\d\\n]{0,24}?(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm)?`, 'i').exec(txt); if (!m) return ''; if (!m[2] && !m[3]) return ''; return hhmm(m[1], m[2], m[3]); };
+const timeAfter = (txt, kw) => {
+  const k = new RegExp(`(?:${kw})`, 'i').exec(txt); if (!k) return '';
+  const w = txt.slice(k.index + k[0].length).replace(/^[\s,;:–—-]+/, '').split(/[,;\n]/)[0].slice(0, 30), colon = /\d{1,2}:\d{2}/.test(txt);
+  for (const m of w.matchAll(/(\d{1,2})(?:([:.])(\d{2}))?\s*(am|pm)?(?![\d./])/gi)) {
+    if (!m[2] && !m[4]) continue; // a bare number ("12 декабря") is a date, not a time
+    if (m[2] === '.' && +m[3] <= 12 && colon) continue; // «12.12» next to «14:30» is a date
+    const v = hhmm(m[1], m[3], m[4]); if (v) return v;
+  }
+  return '';
+};
 
-export function localExtract(text) {
-  const t = String(text || ''), out = { luggage: '', hotelName: '', occasion: '', arrivalTime: '', departureTime: '', allergies: [], vehiclePreference: '', benchmarkRestaurants: '' };
+export function localExtract(text, { today } = {}) {
+  const t = String(text || ''), out = { ...tripFacts(t, today), luggage: '', hotelName: '', occasion: '', arrivalTime: '', departureTime: '', allergies: [], vehiclePreference: '', benchmarkRestaurants: '' };
   if (!t.trim()) return out;
   if (/carry[- ]?on|hand luggage|ручн[а-яё]+ кладь|без багажа|only hand/i.test(t)) out.luggage = LUGGAGE[0];
   else if (/stroller|коляск|golf|гольф|много багажа|lots of (?:luggage|bags)|\b([4-9]|1\d)\s*(?:large\s*)?(?:bags?|suitcases?|чемодан[а-яё]*|сумок|мест)/i.test(t)) out.luggage = LUGGAGE[2];
@@ -37,12 +47,14 @@ export function localExtract(text) {
 export function cleanExtract(x) {
   const o = x && typeof x === 'object' ? x : {}, s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n), latin = (v, n) => { const r = s(v, n); return CYR.test(r) ? '' : r; };
   const time = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(s(v, 5)) ? s(v, 5) : '');
-  return { luggage: LUGGAGE.includes(o.luggage) ? o.luggage : '', hotelName: latin(o.hotelName, 80), occasion: OCCASIONS.includes(o.occasion) ? o.occasion : '', arrivalTime: time(o.arrivalTime), departureTime: time(o.departureTime),
+  const date = (v) => { const d = s(v, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return ''; const x = new Date(`${d}T00:00:00Z`); return !isNaN(x) && x.toISOString().slice(0, 10) === d ? d : ''; };
+  const int = (v, lo, hi) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : 0; };
+  return { destination: latin(o.destination, 60), arrivalDate: date(o.arrivalDate), departureDate: date(o.departureDate), adults: int(o.adults, 1, 20), kids: int(o.kids, 0, 10), luggage: LUGGAGE.includes(o.luggage) ? o.luggage : '', hotelName: latin(o.hotelName, 80), occasion: OCCASIONS.includes(o.occasion) ? o.occasion : '', arrivalTime: time(o.arrivalTime), departureTime: time(o.departureTime),
     allergies: (Array.isArray(o.allergies) ? o.allergies : []).map((a) => latin(a, 30)).filter(Boolean).slice(0, 6), vehiclePreference: latin(o.vehiclePreference, 40), benchmarkRestaurants: latin(o.benchmarkRestaurants, 120) };
 }
 // объединение: ИИ дополняет локальный разбор, но не затирает его
 export function mergeExtract(a, b) {
   const x = a || cleanExtract(null), y = b || cleanExtract(null);
-  return { luggage: x.luggage || y.luggage, hotelName: x.hotelName || y.hotelName, occasion: x.occasion || y.occasion, arrivalTime: x.arrivalTime || y.arrivalTime, departureTime: x.departureTime || y.departureTime,
+  return { destination: x.destination || y.destination, arrivalDate: x.arrivalDate || y.arrivalDate, departureDate: x.departureDate || y.departureDate, adults: x.adults || y.adults || 0, kids: x.kids || y.kids || 0, luggage: x.luggage || y.luggage, hotelName: x.hotelName || y.hotelName, occasion: x.occasion || y.occasion, arrivalTime: x.arrivalTime || y.arrivalTime, departureTime: x.departureTime || y.departureTime,
     allergies: [...new Map([...x.allergies, ...y.allergies].map((v) => [v.toLowerCase(), v])).values()].slice(0, 8), vehiclePreference: x.vehiclePreference || y.vehiclePreference, benchmarkRestaurants: x.benchmarkRestaurants || y.benchmarkRestaurants };
 }
