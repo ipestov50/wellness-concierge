@@ -39,6 +39,13 @@ const EXTRACT = { type: 'OBJECT', description: 'Facts the notes literally state,
   vehiclePreference: { type: 'STRING', description: 'Preferred car brand or model, empty if none' },
   benchmarkRestaurants: { type: 'STRING', description: 'Favourite restaurants the guest names, comma separated' } } };
 const SIG_SCHEMA = { type: 'OBJECT', properties: { signals: SIGNALS, extract: EXTRACT }, required: ['signals'] };
+// notes → draft answers for the open Stage questions (the client sends the questions; only their own chips are kept)
+const DRAFTS = { type: 'ARRAY', description: 'Only questions the notes literally answer. Omit the rest', items: { type: 'OBJECT', properties: {
+  id: { type: 'STRING', description: 'Question id exactly as given' }, chips: { type: 'ARRAY', items: { type: 'STRING' }, description: '1-3 chips copied exactly from that question' },
+  quote: { type: 'STRING', description: 'The short phrase from the notes that says it, original language, max 12 words' } }, required: ['id', 'chips'] } };
+const SIG_DRAFTS = { type: 'OBJECT', properties: { signals: SIGNALS, extract: EXTRACT, stageDrafts: DRAFTS }, required: ['signals'] };
+const cleanQs = (v) => (Array.isArray(v) ? v : []).slice(0, 15).map((q) => ({ id: str(q?.id, 40), text: str(q?.text, 160), chips: list(q?.chips, 8, 80) })).filter((q) => /^[a-z]+-(?:c\d|q3|pet)$/.test(q.id) && q.chips.length);
+const cleanDrafts = (v, qs) => (Array.isArray(v) ? v : []).map((d) => { const q = qs.find((x) => x.id === d?.id); return q && { id: q.id, chips: (Array.isArray(d.chips) ? d.chips : []).filter((c) => q.chips.includes(c)).slice(0, 3), quote: str(d.quote, 90) }; }).filter((d) => d && d.chips.length).slice(0, 15);
 const SIG_ONLY = { type: 'OBJECT', properties: { signals: SIGNALS }, required: ['signals'] }; // fallback if the richer schema is ever refused
 const FACETS = ['pace', 'dining', 'wellness', 'culture', 'vibe', 'active', 'avoid', 'pet'];
 // карта интересов с клиента: что уже известно и каких областей не хватает (только разрешённые ключи и короткие строки)
@@ -57,9 +64,10 @@ export default async function handler(req, res) {
     // only the notes: cheap signal extraction, no gate needed
     if (b.signalsOnly) {
       if (!t.notes) return res.status(200).json({ questions: [], signals: null });
-      const ask = (schema) => askFast(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.', { notes: t.notes }, schema, { temperature: 0.1, budget: 0, valid: (o) => o && typeof o.signals === 'object' });
-      let out; try { out = await ask(SIG_SCHEMA); } catch (e) { if (e.message === 'rate_limited') throw e; out = await ask(SIG_ONLY); } // never lose the signals because of the extra extraction
-      return res.status(200).json({ questions: [], signals: cleanSignals(out.signals), extract: cleanExtract(out.extract) });
+      const qs = cleanQs(b.questions);
+      const ask = (schema) => askFast(gfetch, auth, [LITE, FLASH], 'Read the free-form notes from a concierge call (any language, mixed languages allowed) and fill the signals: weather (rain/cold/heat/snow or empty), repeatVisit (true if the guest has visited the destination before), music genres or artists, favourite dishes, favourite drinks. ALSO fill extract: luggage, hotelName, occasion, arrivalTime, departureTime, allergies (only real allergies or intolerances, never foods the guest likes), vehiclePreference, benchmarkRestaurants. Return only what the notes literally say; never guess; translate to English.' + (qs.length ? ' ALSO fill stageDrafts: for each question whose answer the notes literally state, copy 1-3 of its chips exactly and quote the phrase. Never infer; skip questions the notes do not answer.' : ''), qs.length ? { notes: t.notes, questions: qs } : { notes: t.notes }, schema, { temperature: 0.1, budget: 0, valid: (o) => o && typeof o.signals === 'object' });
+      let out; try { out = await ask(qs.length ? SIG_DRAFTS : SIG_SCHEMA); } catch (e) { if (e.message === 'rate_limited') throw e; out = await ask(SIG_ONLY); } // never lose the signals because of the extra extraction
+      return res.status(200).json({ questions: [], signals: cleanSignals(out.signals), extract: cleanExtract(out.extract), stageDrafts: cleanDrafts(out.stageDrafts, qs) });
     }
     if (!briefReady(t)) return res.status(400).json({ error: 'brief_incomplete' });
     const stage = STAGES.find((s) => s.key === (b.stageId || b.focusStage));

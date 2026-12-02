@@ -6,6 +6,6 @@
     "node": "24.x"
   },
   "scripts": {
-    "test": "node scripts/test-conflicts.mjs && node scripts/test-week.mjs && node scripts/test-booking.mjs && node scripts/test-precheck.mjs && node scripts/test-portal-isolation.mjs && node scripts/test-notes.mjs && node scripts/test-groq.mjs && node scripts/test-interests.mjs"
+    "test": "node scripts/test-conflicts.mjs && node scripts/test-week.mjs && node scripts/test-booking.mjs && node scripts/test-precheck.mjs && node scripts/test-portal-isolation.mjs && node scripts/test-notes.mjs && node scripts/test-groq.mjs && node scripts/test-interests.mjs && node scripts/test-stage-drafts.mjs"
   }
 }

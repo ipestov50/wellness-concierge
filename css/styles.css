@@ -4446,3 +4446,30 @@ body.is-standalone-cockpit .ov.wl #x { display: none !important; }
 .ov.wl .wl-flowd:has(.wl-trk) { overflow: visible; }
 
 .wl-st.done.on i { background: rgba(255, 255, 255, .22); color: var(--tp-acc-ink); }
+
+/* ---------- notes → draft answers inside the Stage card (✓ Use / × / ✓ Confirm N from notes) ---------- */
+.ov.wl .wl-drf { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 6px 6px 6px 12px; border-radius: 12px; background: rgba(31, 94, 84, .06); box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .18); font-size: 12.5px; color: #1F2926; }
+.ov.wl .wl-drq { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1F5E54; font-weight: 600; }
+.ov.wl .wl-drq q { font-weight: 400; font-style: italic; color: #3C4A46; }
+.ov.wl .wl-drc { font-weight: 600; color: #1F2926; }
+.ov.wl .wl-drok, .ov.wl .wl-drno, .ov.wl .wl-drall { min-height: 44px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; transition: background .18s ease, transform .12s ease; }
+.ov.wl .wl-drok { padding: 0 14px; background: #1F5E54; color: #fff; }
+.ov.wl .wl-drok:hover { background: #17483F; }
+.ov.wl .wl-drno { width: 44px; background: transparent; color: #5B6B66; font-size: 16px; }
+.ov.wl .wl-drno:hover { background: rgba(31, 41, 38, .08); color: #1F2926; }
+.ov.wl .wl-drall { margin-left: auto; padding: 0 14px; font-size: 12px; background: rgba(31, 94, 84, .1); color: #1F5E54; box-shadow: inset 0 0 0 1px rgba(31, 94, 84, .35); }
+.ov.wl .wl-drall:hover { background: rgba(31, 94, 84, .16); }
+.ov.wl .wl-drok:active, .ov.wl .wl-drall:active { transform: scale(.97); }
+.ov.wl .wl-drok:focus-visible, .ov.wl .wl-drno:focus-visible, .ov.wl .wl-drall:focus-visible { outline: 2px solid #1F5E54; outline-offset: 2px; }
+.ov.wl .wl-drall + .wl-prog { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .ov.wl .wl-drok, .ov.wl .wl-drall { transition: none; } .ov.wl .wl-drok:active, .ov.wl .wl-drall:active { transform: none; } }
+
+/* ---------- adaptive Stage card: answered questions fold to one line; a stale Deep-Dive asks for ↻ ---------- */
+.ov.wl .wl-sq.mini { padding: 6px 0; opacity: 1; }
+.ov.wl .wl-sqm { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px 4px 0; border: 0; border-radius: 10px; background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer; transition: background .18s ease; }
+.ov.wl .wl-sqm:hover { background: rgba(31, 94, 84, .05); }
+.ov.wl .wl-sqm:focus-visible { outline: 2px solid #1F5E54; outline-offset: 2px; }
+.ov.wl .wl-sqm .wl-sqt { flex: 0 1 46%; font-family: var(--f-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--tp-mut); }
+.ov.wl .wl-sqa { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #1F2926; }
+.ov.wl .wl-q3old { margin: 4px 0 6px; font-size: 12px; color: #8A5A12; }
+.ov.wl .wl-rf.stale { box-shadow: 0 0 0 2px rgba(196, 138, 36, .55); color: #8A5A12; }
