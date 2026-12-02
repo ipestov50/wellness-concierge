@@ -41,12 +41,4 @@ assert.deepEqual(applyDraft(['Private art & museums'], ['Boutique shopping / ate
 d = localDrafts([CULTURE], 'Couple, anniversary. Shopping on Bond Street. Loves modern art', new Set());
 assert.deepEqual(d.get('culture-c2').chips, ['Private art & museums', 'Boutique shopping / ateliers']);
 assert.equal(d.get('culture-c2').quote, 'Loves modern art · Shopping on Bond Street');
-// свободная фраза от Gemini: заметка без вариантов, отклоняется как `${id}|note:${note}`
-const NOTE = { id: 'dining-c2', chips: ['Contemporary Japanese / Asian'] };
-let n = mergeDrafts(new Map(), [{ id: 'dining-c2', chips: [], note: 'Birthday cake, no sugar', quote: 'торт без сахара' }], [NOTE], new Set());
-assert.deepEqual(n.get('dining-c2'), { chips: [], note: 'Birthday cake, no sugar', quote: 'торт без сахара', src: 'ai' });
-n = mergeDrafts(localDrafts([NOTE], 'loves sushi', new Set()), [{ id: 'dining-c2', chips: [], note: 'Birthday cake, no sugar', quote: 'q' }], [NOTE], new Set());
-assert.equal(n.get('dining-c2').note, 'Birthday cake, no sugar'); assert.equal(n.get('dining-c2').src, 'local');
-assert.equal(mergeDrafts(new Map(), [{ id: 'dining-c2', chips: [], note: 'Birthday cake, no sugar' }], [NOTE], new Set(['dining-c2|note:Birthday cake, no sugar'])).size, 0);
-assert.equal(mergeDrafts(new Map(), [{ id: 'dining-c2', chips: [], note: 'Cake' }], [{ ...NOTE, done: true }], new Set()).size, 0);
 console.log('stage drafts ok');

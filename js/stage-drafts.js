@@ -44,12 +44,9 @@ export function mergeDrafts(local, ai, questions, dismissed = new Set()) {
   for (const a of Array.isArray(ai) ? ai : []) {
     const q = questions.find((x) => x.id === a?.id); if (!q || q.done) continue;
     const add = (Array.isArray(a.chips) ? a.chips : []).filter((c) => (q.chips || []).includes(c) && !skip(q, c, dismissed));
-    // свободная фраза, которой нет среди вариантов («Birthday cake, no sugar»): идёт в ответ текстом
-    const note = String(a.note || '').replace(/\s+/g, ' ').trim().slice(0, 120), noteOk = note && !dismissed.has(`${q.id}|note:${note}`);
-    if (!add.length && !noteOk) continue;
+    if (!add.length) continue;
     const cur = out.get(q.id) || { chips: [], quote: String(a.quote || '').replace(/\s+/g, ' ').trim().slice(0, 90), src: 'ai' };
     for (const c of add) if (!cur.chips.includes(c) && cur.chips.length < MAX) cur.chips.push(c);
-    if (noteOk && !cur.note) cur.note = note;
     out.set(q.id, cur);
   }
   return out;
